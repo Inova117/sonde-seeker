@@ -1,0 +1,58 @@
+# Solana Mobile dApp Store Publisher Manifest (Seeker Ready — V2)
+# Official Publisher CLI: npx dapp-store validate / publish submit
+publisher:
+  name: SONDE Labs
+  website: https://sonde.app
+  email: builders@sonde.app
+  support_email: support@sonde.app
+
+app:
+  name: SONDE
+  android_package: app.sonde.seeker
+  urls:
+    license_url: https://sonde.app/license
+    copyright_url: https://sonde.app/copyright
+    privacy_policy_url: https://sonde.app/privacy
+    website: https://sonde.app
+  media:
+    - purpose: icon
+      uri: ../public/icon.svg
+
+release:
+  catalog:
+    en-US:
+      name: SONDE — Long-Tail Microstructure MRI
+      short_description: Real-time Solana long-tail exit curves, Wallet Liquid Exit MRI, wash forensics & Seed Vault guard.
+      long_description: |
+        SONDE protects Solana Seeker users before they sign any long-tail swap.
+        Fuse live CoinGecko Onchain 300-swap tapes (Shannon size entropy & ping-pong wash detection),
+        direct Solana Mainnet RPC Token-2022 custody inspection, dual-leg Jupiter v1
+        Exit-Before-You-Enter curves, and Wallet Portfolio Real Liquid Exit MRI in one thumb-first Seeker app.
+
+        V2 adds SQLite WAL historical risk drift tracking, live SSE Sentinel alerts, universal jsQR camera
+        scanning, downloadable SHA-256 MRI Proof Cards, and a deterministic B2B / AI-Agent pre-trade guardrail API.
+
+        Data by CoinGecko API.
+      new_in_version: |
+        v2.0.0 — Wallet Portfolio Liquid Exit MRI, SQLite WAL Historical Risk Drift + Live SSE Sentinel,
+        Universal jsQR + BarcodeDetector Camera Scanner, Shareable SHA-256 MRI Proof Cards, Side-by-Side
+        Token Comparator, and B2B/AI-Agent Guardrail Oracle API.
+      saga_features: |
+        - Native Mobile Wallet Adapter (MWA 2.0) & Seed Vault biometric signing flow
+        - Wallet Portfolio MRI ("Paper Value vs Real Liquid Exit Value") for SPL & Token-2022
+        - Universal jsQR + BarcodeDetector Camera QR & Solana Pay Mint MRI Scanner
+        - Hold-to-Arm Haptic Safety Interlock for hazardous / high-slippage swaps
+        - Real-time SSE Sentinel drift alerts & Android local notifications
+  android_details:
+    min_sdk: 26
+    target_sdk: 34
+    permissions:
+      - android.permission.INTERNET
+      - android.permission.CAMERA
+      - android.permission.VIBRATE
+      - android.permission.POST_NOTIFICATIONS
+    locales:
+      - en-US
+  files:
+    - purpose: install
+      uri: ../android/app/build/outputs/apk/debug/app-debug.apk

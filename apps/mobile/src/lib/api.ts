@@ -1,0 +1,164 @@
+import type {
+  DataSourceTier,
+  GuardrailEvaluationResult,
+  GuardrailPolicy,
+  MriHistoryResponse,
+  RadarItem,
+  RadarResponse,
+  RoundTripPoint,
+  SentinelAnomalyAlert,
+  TokenMriReport,
+  WalletPortfolioMriReport,
+} from '@sonde/core';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const msg =
+      (typeof data.detail === 'string' && data.detail) ||
+      (typeof data.error === 'string' && data.error) ||
+      `Request failed (${res.status})`;
+    throw new Error(msg);
+  }
+  return data as T;
+}
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  version: string;
+  attribution: 'Data by CoinGecko API';
+  coingeckoTier: DataSourceTier;
+  solanaSlot: number | null;
+  solPriceUsd: number | null;
+  cacheEntries: number;
+  persistence?: {
+    engine: string;
+    snapshots: number;
+    alerts: number;
+    watchlist: number;
+  };
+  sseSubscribers?: number;
+  timestamp: string;
+}
+
+export interface SearchResponse {
+  query: string;
+  attribution: 'Data by CoinGecko API';
+  dataTier: DataSourceTier;
+  items: RadarItem[];
+}
+
+export interface SingleRoundTripResponse {
+  mint: string;
+  attribution: 'Data by CoinGecko API';
+  solPriceUsd: number;
+  point: RoundTripPoint | null;
+  verdict: string;
+  buyOutAmountRaw: string | null;
+  sellOutLamports: string | null;
+  slippageBps: number;
+  generatedAt: string;
+}
+
+export interface SwapPrepareResponse {
+  status: 'unsigned_ready_for_mwa';
+  unsignedTransactionBase64: string;
+  lastValidBlockHeight: number;
+  prioritizationFeeLamports: number | null;
+  expectedOutAmountRaw: string;
+  priceImpactPct: number;
+  slippageBps: number;
+  generatedAt: string;
+}
+
+export interface ServerWatchlistItem {
+  mint: string;
+  symbol: string;
+  name: string;
+  imageUrl: string | null;
+  minSurvivalScore: number;
+  maxRtLossPct: number;
+  maxWashScore: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const api = {
+  getHealth: () => requestJson<HealthResponse>('/api/health'),
+  getRadar: (tab: 'trending' | 'new' | 'liquid') =>
+    requestJson<RadarResponse>(`/api/radar?tab=${tab}`),
+  search: (q: string) => requestJson<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),
+  getTokenMri: (mint: string, timeframe: '5m' | '15m' | '1h' = '15m', signal?: AbortSignal) =>
+    requestJson<TokenMriReport>(
+      `/api/mri/${encodeURIComponent(mint)}?timeframe=${timeframe}`,
+      signal ? { signal } : undefined
+    ),
+  getMriHistory: (mint: string, limit = 24, signal?: AbortSignal) =>
+    requestJson<MriHistoryResponse>(
+      `/api/mri/${encodeURIComponent(mint)}/history?limit=${limit}`,
+      signal ? { signal } : undefined
+    ),
+  getWalletMri: (address: string) =>
+    requestJson<WalletPortfolioMriReport>(`/api/wallet/${encodeURIComponent(address)}/mri`),
+  evaluateGuardrail: (payload: {
+    mint: string;
+    tradeSizeSol: number;
+    policy?: Partial<GuardrailPolicy>;
+  }) =>
+    requestJson<GuardrailEvaluationResult>('/api/guardrail/evaluate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getSentinelAlerts: (limit = 25) =>
+    requestJson<{ attribution: 'Data by CoinGecko API'; alerts: SentinelAnomalyAlert[] }>(
+      `/api/sentinel/alerts?limit=${limit}`
+    ),
+  getWatchlist: () =>
+    requestJson<{ attribution: 'Data by CoinGecko API'; items: ServerWatchlistItem[] }>(
+      '/api/watchlist'
+    ),
+  upsertWatchlist: (item: {
+    mint: string;
+    symbol: string;
+    name: string;
+    imageUrl?: string | null;
+    minSurvivalScore?: number;
+    maxRtLossPct?: number;
+    maxWashScore?: number;
+  }) =>
+    requestJson<{ status: string; item: ServerWatchlistItem }>('/api/watchlist', {
+      method: 'POST',
+      body: JSON.stringify(item),
+    }),
+  deleteWatchlist: (mint: string) =>
+    requestJson<{ status: string; mint: string }>(`/api/watchlist/${encodeURIComponent(mint)}`, {
+      method: 'DELETE',
+    }),
+  getSentinelStreamUrl: () => `${API_BASE}/api/sentinel/stream`,
+  quoteRoundTrip: (mint: string, sizeSol: number, slippageBps = 150) =>
+    requestJson<SingleRoundTripResponse>(
+      `/api/quote/roundtrip?mint=${encodeURIComponent(mint)}&sizeSol=${sizeSol}&slippageBps=${slippageBps}`
+    ),
+  prepareSwap: (payload: {
+    userPublicKey: string;
+    outputMint: string;
+    sizeSol: number;
+    slippageBps: number;
+  }) =>
+    requestJson<SwapPrepareResponse>('/api/swap/prepare', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
