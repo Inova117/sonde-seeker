@@ -11,6 +11,7 @@ import type { AppConfig } from '../config.js';
 import type { CoinGeckoClient } from '../clients/coingecko.js';
 import type { SolanaRpcClient } from '../clients/solanaRpc.js';
 import type { JupiterClient } from '../clients/jupiter.js';
+import type { TxPreflightClient } from '../clients/txPreflight.js';
 import type { SondeStore } from '../db/store.js';
 import type { SentinelBus } from './sentinelBus.js';
 
@@ -55,7 +56,8 @@ export class MriService {
     private readonly solanaRpc: SolanaRpcClient,
     private readonly jupiter: JupiterClient,
     private readonly store?: SondeStore,
-    private readonly bus?: SentinelBus
+    private readonly bus?: SentinelBus,
+    private readonly txPreflight?: TxPreflightClient
   ) {}
 
   async generateTokenMri(
@@ -85,19 +87,30 @@ export class MriService {
           ...cached.report,
           attribution: 'Data by CoinGecko API',
           cacheStatus: 'cached_snapshot',
+          stale: true,
           cachedAt: cached.fetchedAt,
         };
       }
       throw err;
     }
 
+    // If Solana Public RPC 429'd/tripped breaker, reuse last verified SQLite on-chain state if present
+    let usedStaleRpc = false;
+    if (!onChain.verified) {
+      const cached = this.store?.getCachedMriReport(mint);
+      if (cached?.report.onChain.verified) {
+        onChain = cached.report.onChain;
+        usedStaleRpc = true;
+      }
+    }
+
     const rpcMs = Math.round(performance.now() - rpcStart);
     const sortedPools = [...cgTokenBundle.pools].sort((a, b) => b.reserveUsd - a.reserveUsd);
     const primaryPool = sortedPools[0] ?? null;
 
-    // Stage 2: Parallel OHLCV, live trade-by-trade tape, and 4-size empirical Jupiter dual-leg round-trip probes
+    // Stage 2: Parallel OHLCV, trade tape, 4-size Jupiter round-trip probes, and real simulateTransaction preflight
     const jupStart = performance.now();
-    const [candles, trades, probes] = await Promise.all([
+    const [candles, trades, probes, onChainPreflight] = await Promise.all([
       primaryPool
         ? this.coingecko.getPoolOhlcv(primaryPool.poolAddress, timeframe, 64).catch(() => [])
         : Promise.resolve([]),
@@ -105,6 +118,17 @@ export class MriService {
         ? this.coingecko.getPoolTrades(primaryPool.poolAddress).catch(() => [])
         : Promise.resolve([]),
       this.jupiter.probeRoundTripCurve(mint, solPriceUsd, [0.25, 1, 5, 25]).catch(() => []),
+      this.txPreflight
+        ? this.txPreflight.simulateTokenPreflight({ mint }).catch(() => ({
+            executed: false,
+            rpcSlot: null,
+            unitsConsumed: null,
+            programError: null,
+            logsSample: [],
+            mode: 'rpc_unavailable' as const,
+            durationMs: 0,
+          }))
+        : Promise.resolve(undefined),
     ]);
 
     const cgMs = Math.round(performance.now() - cgStart);
@@ -120,6 +144,7 @@ export class MriService {
       forensics,
       washIndex,
       liquidity,
+      onChainPreflight,
     });
 
     const generatedAt = new Date().toISOString();
@@ -187,10 +212,12 @@ export class MriService {
       liquidity,
       forensics,
       roundTrip,
+      onChainPreflight,
       survival,
       receiptSha256,
       drift,
-      cacheStatus: 'live',
+      cacheStatus: usedStaleRpc ? 'cached_snapshot' : 'live',
+      stale: usedStaleRpc,
       timingsMs: {
         total: totalMs,
         coingecko: cgMs,

@@ -21,6 +21,8 @@ export interface AppConfig {
   coingeckoOnchainPublicBaseUrl: string;
   solanaRpcUrl: string;
   jupiterApiBaseUrl: string;
+  preflightPayer: string;
+  backtestDataPath: string;
 }
 
 function resolveTier(rawTier: string | undefined, apiKey: string): DataSourceTier {
@@ -69,5 +71,11 @@ export function loadConfig(): AppConfig {
     ).replace(/\/$/, ''),
     solanaRpcUrl: (process.env.SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com').trim(),
     jupiterApiBaseUrl: (process.env.JUPITER_API_BASE_URL ?? 'https://lite-api.jup.ag/swap/v1').replace(/\/$/, ''),
+    preflightPayer: (
+      process.env.SONDE_PREFLIGHT_PAYER ?? '86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY'
+    ).trim(),
+    backtestDataPath: (
+      process.env.SONDE_BACKTEST_PATH ?? path.resolve(process.cwd(), 'data/mainnet-backtest.json')
+    ).trim(),
   };
 }

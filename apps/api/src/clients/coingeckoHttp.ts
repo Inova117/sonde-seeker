@@ -1,15 +1,17 @@
 import type { AppConfig } from '../config.js';
 import { SlidingWindowLimiter } from '../cache.js';
+import { CircuitBreaker } from '../circuitBreaker.js';
 
 export type CoinGeckoTarget = 'onchain' | 'v3';
 
 /**
  * Low-level HTTP transport for CoinGecko API (Pro Onchain v3, Demo v3, and Public Onchain v2).
- * Handles tier-aware authentication headers, sliding-window pacing, and 429 retry/backoff.
+ * Handles tier-aware authentication headers, sliding-window pacing, circuit breaker, and 429 retry/backoff.
  */
 export class CoinGeckoHttp {
   private readonly config: AppConfig;
   private readonly limiter: SlidingWindowLimiter;
+  private readonly breaker: CircuitBreaker;
 
   constructor(config: AppConfig) {
     this.config = config;
@@ -18,6 +20,11 @@ export class CoinGeckoHttp {
       60_000,
       config.coingeckoTier === 'pro' ? 25 : 950
     );
+    this.breaker = new CircuitBreaker('coingecko-api', 3, 20_000);
+  }
+
+  get circuitBreakerState() {
+    return this.breaker.snapshot();
   }
 
   get onchainBaseUrl(): string {
@@ -52,31 +59,46 @@ export class CoinGeckoHttp {
   }
 
   async fetchJson<T>(url: string, target: CoinGeckoTarget): Promise<T> {
-    const retryDelaysMs = [2000, 3500, 5000];
+    this.breaker.assertCanRequest();
+
+    const retryDelaysMs = [1800, 3200];
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
       await this.limiter.acquire();
-      const res = await fetch(url, {
-        headers: this.buildHeaders(target),
-        signal: AbortSignal.timeout(12_000),
-      });
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: this.buildHeaders(target),
+          signal: AbortSignal.timeout(12_000),
+        });
+      } catch (err) {
+        this.breaker.recordFailure();
+        throw err;
+      }
 
       if (res.status === 429 && attempt < retryDelaysMs.length) {
         const retryAfterSec = Number(res.headers.get('retry-after') ?? 0);
         const waitMs =
           Number.isFinite(retryAfterSec) && retryAfterSec > 0
-            ? Math.min(retryAfterSec * 1000, 8000)
+            ? Math.min(retryAfterSec * 1000, 6000)
             : retryDelaysMs[attempt]!;
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        this.breaker.recordFailure();
+        throw new Error(`CoinGecko API error ${res.status} for ${new URL(url).pathname}`);
       }
 
       if (!res.ok) {
         throw new Error(`CoinGecko API error ${res.status} for ${new URL(url).pathname}`);
       }
 
+      this.breaker.recordSuccess();
       return (await res.json()) as T;
     }
 
+    this.breaker.recordFailure();
     throw new Error(`CoinGecko API rate-limited for ${new URL(url).pathname}`);
   }
 }

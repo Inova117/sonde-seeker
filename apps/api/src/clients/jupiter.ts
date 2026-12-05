@@ -235,34 +235,20 @@ export class JupiterClient {
     });
   }
 
-  /**
-   * Builds a real unsigned VersionedTransaction (base64) via Jupiter Swap v1
-   * ready for Seeker Mobile Wallet Adapter (MWA 2.0) / Seed Vault biometric signing.
-   */
-  async buildUnsignedSwapTransaction(params: {
-    userPublicKey: string;
-    outputMint: string;
-    sizeSol: number;
-    slippageBps: number;
-  }): Promise<JupiterSwapBuildResult> {
-    const lamportsIn = Math.max(1_000_000, Math.round(params.sizeSol * LAMPORTS_PER_SOL));
-    const quoteResponse = await this.getQuote({
-      inputMint: SOL_MINT,
-      outputMint: params.outputMint,
-      amountRaw: String(lamportsIn),
-      slippageBps: params.slippageBps,
-    });
-
+  async buildUnsignedSwapFromQuote(
+    quoteResponse: JupiterQuoteResponse,
+    userPublicKey: string
+  ): Promise<JupiterSwapBuildResult> {
     const res = await fetch(`${this.baseUrl}/swap`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'User-Agent': 'SONDE-Seeker-Terminal/1.0',
+        'User-Agent': 'SONDE-Seeker-Terminal/2.1',
       },
       body: JSON.stringify({
         quoteResponse,
-        userPublicKey: params.userPublicKey,
+        userPublicKey,
         wrapAndUnwrapSol: true,
         dynamicComputeUnitLimit: true,
         prioritizationFeeLamports: 'auto',
@@ -287,5 +273,26 @@ export class JupiterClient {
       prioritizationFeeLamports: data.prioritizationFeeLamports,
       quoteResponse,
     };
+  }
+
+  /**
+   * Builds a real unsigned VersionedTransaction (base64) via Jupiter Swap v1
+   * ready for Seeker Mobile Wallet Adapter (MWA 2.0) / Seed Vault biometric signing.
+   */
+  async buildUnsignedSwapTransaction(params: {
+    userPublicKey: string;
+    outputMint: string;
+    sizeSol: number;
+    slippageBps: number;
+  }): Promise<JupiterSwapBuildResult> {
+    const lamportsIn = Math.max(1_000_000, Math.round(params.sizeSol * LAMPORTS_PER_SOL));
+    const quoteResponse = await this.getQuote({
+      inputMint: SOL_MINT,
+      outputMint: params.outputMint,
+      amountRaw: String(lamportsIn),
+      slippageBps: params.slippageBps,
+    });
+
+    return this.buildUnsignedSwapFromQuote(quoteResponse, params.userPublicKey);
   }
 }

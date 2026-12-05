@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Hono } from 'hono';
 import type { AppDependencies } from '../server.js';
 
@@ -11,12 +13,16 @@ export function registerRadarRoutes(app: Hono, deps: AppDependencies): void {
     return c.json({
       status: 'ok',
       service: 'sonde-api',
-      version: '2.1.0',
+      version: '2.2.0',
       attribution: 'Data by CoinGecko API',
       coingeckoTier: deps.config.coingeckoTier,
       solanaSlot: slot,
       solPriceUsd,
       cacheEntries: deps.cache.size(),
+      circuitBreakers: {
+        coingecko: deps.coingecko.circuitBreakerState,
+        solanaRpc: deps.solanaRpc.circuitBreakerState,
+      },
       persistence: {
         engine: 'node:sqlite (WAL)',
         ...deps.store.getStats(),
@@ -24,6 +30,34 @@ export function registerRadarRoutes(app: Hono, deps: AppDependencies): void {
       sseSubscribers: deps.bus.subscriberCount(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/benchmark/mainnet', (c) => {
+    const candidates = [
+      deps.config.backtestDataPath,
+      path.resolve(process.cwd(), 'data/mainnet-backtest.json'),
+      path.resolve(process.cwd(), '../../data/mainnet-backtest.json'),
+    ];
+    for (const filePath of candidates) {
+      if (fs.existsSync(filePath)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+          return c.json({
+            ...parsed,
+            attribution: 'Data by CoinGecko API',
+          });
+        } catch {
+          break;
+        }
+      }
+    }
+    return c.json(
+      {
+        error: 'Mainnet backtest dataset not generated yet',
+        hint: 'Run pnpm run benchmark:mainnet to execute live empirical calibration.',
+      },
+      404
+    );
   });
 
   app.get('/api/ready', (c) => {

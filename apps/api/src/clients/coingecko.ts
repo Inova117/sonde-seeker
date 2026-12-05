@@ -32,6 +32,10 @@ export class CoinGeckoClient {
     this.cache = cache;
   }
 
+  get circuitBreakerState() {
+    return this.http.circuitBreakerState;
+  }
+
   private rememberPools(pools: PoolSummary[]): void {
     for (const pool of pools) {
       if (!pool.baseMint) continue;

@@ -10,6 +10,8 @@ import {
 } from '@sonde/core';
 import { loadConfig, type AppConfig } from '../src/config.js';
 import { SlidingWindowLimiter, SwrCache } from '../src/cache.js';
+import { CircuitBreaker } from '../src/circuitBreaker.js';
+import { buildMintAccountPreflightTxBase64 } from '../src/clients/txPreflight.js';
 import { SondeStore } from '../src/db/store.js';
 import { computeMriReceiptHash } from '../src/services/mriService.js';
 import { computeGuardrailReceiptHash } from '../src/services/guardrailService.js';
@@ -985,5 +987,81 @@ describe('@sonde/api — 7. V5 SRE Readiness, Request Correlation & Graceful Tea
     deps.bus.closeAll();
     expect(closedCount).toBe(1);
     expect(deps.bus.subscriberCount()).toBe(0);
+  });
+});
+
+describe('@sonde/api — 8. V6 Preflight simulateTransaction, Circuit Breaker & Backtest Endpoint', () => {
+  it('opens CircuitBreaker after consecutive failures and resets on success', () => {
+    const breaker = new CircuitBreaker('test-rpc', 3, 10_000);
+    expect(breaker.snapshot().state).toBe('closed');
+    breaker.recordFailure(1000);
+    breaker.recordFailure(1100);
+    expect(breaker.isOpen(1200)).toBe(false);
+    breaker.recordFailure(1200);
+    expect(breaker.isOpen(1300)).toBe(true);
+    expect(() => breaker.assertCanRequest(1300)).toThrow(/circuit breaker open/);
+    expect(breaker.isOpen(12_000)).toBe(false);
+    breaker.recordSuccess();
+    expect(breaker.snapshot().state).toBe('closed');
+  });
+
+  it('builds a valid Solana legacy wire tx and runs TxPreflightClient simulateTransaction', async () => {
+    const txBase64 = buildMintAccountPreflightTxBase64(VALID_WALLET, VALID_MINT);
+    expect(txBase64).toBeTruthy();
+    expect(Buffer.from(txBase64!, 'base64').length).toBeGreaterThan(150);
+
+    const deps = createTrackedDeps();
+    vi.spyOn(deps.jupiter, 'getQuote').mockRejectedValue(new Error('No route'));
+    vi.spyOn(deps.solanaRpc, 'simulateTransactionBase64').mockResolvedValue({
+      slot: 477_874_437,
+      err: null,
+      logs: ['Program ComputeBudget111111111111111111111111111111 invoke [1]', 'Program ComputeBudget111111111111111111111111111111 success'],
+      unitsConsumed: 150,
+    });
+
+    const preflight = await deps.txPreflight.simulateTokenPreflight({ mint: VALID_MINT });
+    expect(preflight.executed).toBe(true);
+    expect(preflight.mode).toBe('rpc_mint_preflight');
+    expect(preflight.rpcSlot).toBe(477_874_437);
+    expect(preflight.unitsConsumed).toBe(150);
+    expect(preflight.programError).toBeNull();
+  });
+
+  it('marks SQLite WAL fallback responses with stale: true and serves GET /api/benchmark/mainnet', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sonde-bench-'));
+    try {
+      const benchFile = path.join(tmpDir, 'mainnet-backtest.json');
+      fs.writeFileSync(
+        benchFile,
+        JSON.stringify({
+          generatedAt: '2026-12-05T18:00:00Z',
+          totalMintsEvaluated: 50,
+          medianSeparationPts: 32.5,
+        })
+      );
+
+      const deps = createTrackedDeps({ backtestDataPath: benchFile });
+      deps.store.saveCachedMriReport(VALID_MINT, makeMockMriReport());
+      vi.spyOn(deps.coingecko, 'getSolPriceUsd').mockRejectedValue(new Error('429'));
+      vi.spyOn(deps.coingecko, 'getTokenWithPools').mockRejectedValue(new Error('429'));
+
+      const app = createApp(deps);
+      const mriRes = await app.request(`/api/mri/${VALID_MINT}`);
+      expect(mriRes.status).toBe(200);
+      const mriBody = (await mriRes.json()) as { stale: boolean; cacheStatus: string };
+      expect(mriBody.stale).toBe(true);
+      expect(mriBody.cacheStatus).toBe('cached_snapshot');
+
+      const benchRes = await app.request('/api/benchmark/mainnet');
+      expect(benchRes.status).toBe(200);
+      const benchBody = (await benchRes.json()) as {
+        attribution: string;
+        totalMintsEvaluated: number;
+      };
+      expect(benchBody.attribution).toBe('Data by CoinGecko API');
+      expect(benchBody.totalMintsEvaluated).toBe(50);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

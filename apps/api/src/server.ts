@@ -8,6 +8,7 @@ import { logger } from './logger.js';
 import { CoinGeckoClient } from './clients/coingecko.js';
 import { SolanaRpcClient } from './clients/solanaRpc.js';
 import { JupiterClient } from './clients/jupiter.js';
+import { TxPreflightClient } from './clients/txPreflight.js';
 import { RadarService } from './services/radarService.js';
 import { MriService } from './services/mriService.js';
 import { WalletMriService } from './services/walletMriService.js';
@@ -28,6 +29,7 @@ export interface AppDependencies {
   coingecko: CoinGeckoClient;
   solanaRpc: SolanaRpcClient;
   jupiter: JupiterClient;
+  txPreflight: TxPreflightClient;
   radarService: RadarService;
   mriService: MriService;
   walletMriService: WalletMriService;
@@ -42,8 +44,9 @@ export function createDependencies(config: AppConfig): AppDependencies {
   const coingecko = new CoinGeckoClient(config, cache);
   const solanaRpc = new SolanaRpcClient(config, cache);
   const jupiter = new JupiterClient(config, cache);
+  const txPreflight = new TxPreflightClient(config, solanaRpc, jupiter, cache);
   const radarService = new RadarService(config, coingecko, store);
-  const mriService = new MriService(config, coingecko, solanaRpc, jupiter, store, bus);
+  const mriService = new MriService(config, coingecko, solanaRpc, jupiter, store, bus, txPreflight);
   const walletMriService = new WalletMriService(config, coingecko, solanaRpc, jupiter);
   const guardrailService = new GuardrailService(mriService);
   return {
@@ -54,6 +57,7 @@ export function createDependencies(config: AppConfig): AppDependencies {
     coingecko,
     solanaRpc,
     jupiter,
+    txPreflight,
     radarService,
     mriService,
     walletMriService,

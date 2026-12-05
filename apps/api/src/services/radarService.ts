@@ -93,6 +93,7 @@ export class RadarService {
       dataTier: this.config.coingeckoTier,
       solPriceUsd,
       cacheStatus: 'live',
+      stale: false,
       items: deduped.slice(0, 20).map((p) => computeQuickSignals(p, nowMs)),
     };
 
@@ -131,6 +132,7 @@ export class RadarService {
           ...cached.response,
           attribution: 'Data by CoinGecko API',
           cacheStatus: 'cached_snapshot',
+          stale: true,
           cachedAt: cached.fetchedAt,
         };
       }
