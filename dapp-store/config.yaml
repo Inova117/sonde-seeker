@@ -1,0 +1,53 @@
+# Solana Mobile dApp Store Publisher Configuration (Seeker Ready)
+# Reference: https://docs.solanamobile.com/dapp-publishing/overview
+publisher:
+  name: SONDE Labs
+  website: https://sonde.app
+  email: builders@sonde.app
+  support_email: support@sonde.app
+
+app:
+  name: SONDE
+  android_package: app.sonde.seeker
+  urls:
+    license_url: https://sonde.app/license
+    copyright_url: https://sonde.app/copyright
+    privacy_policy_url: https://sonde.app/privacy
+    website: https://sonde.app
+  media:
+    - purpose: icon
+      uri: ../apps/mobile/public/icon.svg
+
+release:
+  catalog:
+    en-US:
+      name: SONDE — Long-Tail Microstructure MRI
+      short_description: Real-time Solana long-tail exit curves, wash-trade forensics & Seed Vault swap guard.
+      long_description: |
+        SONDE protects Solana Seeker users before they sign a long-tail swap.
+        Fuse live CoinGecko Onchain trade tapes (Shannon size entropy & ping-pong wash detection),
+        direct Solana Mainnet RPC Token-2022 custody inspection, and dual-leg Jupiter v1
+        Exit-Before-You-Enter round-trip curves in one thumb-first mobile terminal.
+
+        Data by CoinGecko API.
+      new_in_version: |
+        Initial Solana Seeker release featuring 3-layer Long-Tail MRI, empirical round-trip
+        slippage curves, Point-and-Scan QR mint inspection, Haptic Safety Interlock, and MWA 2.0.
+      saga_features: |
+        - Native Mobile Wallet Adapter (MWA 2.0) & Seed Vault biometric signing flow
+        - Haptic Safety Interlock for high-friction / hazardous Token-2022 mints
+        - Camera QR & Solana Pay URI Point-and-Scan MRI
+        - Seeker Watchlist Sentinel with Android local notifications
+  android_details:
+    min_sdk: 26
+    target_sdk: 34
+    permissions:
+      - android.permission.INTERNET
+      - android.permission.CAMERA
+      - android.permission.VIBRATE
+      - android.permission.POST_NOTIFICATIONS
+    locales:
+      - en-US
+  files:
+    - purpose: install
+      uri: ../apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk

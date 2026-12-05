@@ -1,0 +1,27 @@
+{
+  "name": "sonde-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SONDE — Real-Time Long-Tail Microstructure MRI & Safe-Exit Terminal for Solana Seeker",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @sonde/api --filter @sonde/mobile dev",
+    "dev:api": "pnpm --filter @sonde/api dev",
+    "dev:mobile": "pnpm --filter @sonde/mobile dev",
+    "start": "node apps/api/dist/index.js",
+    "build": "pnpm --filter @sonde/core build && pnpm --filter @sonde/api build && pnpm --filter @sonde/mobile build",
+    "lint": "biome check packages apps",
+    "test": "pnpm --filter @sonde/core test && pnpm --filter @sonde/api test",
+    "test:smoke": "node scripts/smoke-e2e.mjs",
+    "typecheck": "pnpm --filter @sonde/core typecheck && pnpm --filter @sonde/api typecheck && pnpm --filter @sonde/mobile typecheck",
+    "android:sync": "pnpm --filter @sonde/mobile build && pnpm --filter @sonde/mobile android:sync",
+    "android:apk": "pnpm --filter @sonde/mobile android:apk",
+    "verify:live": "node scripts/verify-live.mjs",
+    "scan:mainnet": "node scripts/scan-mainnet.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4"
+  }
+}

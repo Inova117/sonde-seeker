@@ -1,0 +1,45 @@
+name: SONDE CI
+
+on:
+  push:
+    branches: ['main', 'hack/**']
+  pull_request:
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Unit Tests, Build & Smoke E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22 (with native node:sqlite)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck monorepo
+        run: pnpm typecheck
+
+      - name: Lint with Biome
+        run: pnpm lint
+
+      - name: Run unit & integration tests
+        run: pnpm test
+
+      - name: Build production bundles
+        run: pnpm build
+
+      - name: Run production Smoke E2E
+        run: pnpm test:smoke

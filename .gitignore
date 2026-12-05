@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Secrets & Environment (NEVER commit real keys)
+.env
+.env.local
+.env.*.local
+*.keystore
+*.jks
+key.properties
+
+# Build outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Android build caches
+apps/mobile/android/.gradle/
+apps/mobile/android/app/build/
+apps/mobile/android/build/
+apps/mobile/android/local.properties
+
+# Runtime SQLite databases
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.log
