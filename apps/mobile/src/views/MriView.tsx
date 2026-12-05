@@ -17,6 +17,7 @@ import { useMriReport } from '../hooks/useMriReport.js';
 import { AttributionBadge } from '../components/AttributionBadge.js';
 import { TokenAvatar } from '../components/TokenAvatar.js';
 import { MriHeaderCard } from '../components/MriHeaderCard.js';
+import { OnChainPreflightCard } from '../components/OnChainPreflightCard.js';
 import { ForensicFindingsCard } from '../components/ForensicFindingsCard.js';
 import { DriftHistoryCard } from '../components/DriftHistoryCard.js';
 import { RoundTripCurve } from '../components/RoundTripCurve.js';
@@ -275,6 +276,7 @@ export function MriView({
       {report && (
         <div className="space-y-3.5 px-4 pt-4">
           <MriHeaderCard report={report} onOpenProofCard={() => setProofOpen(true)} />
+          <OnChainPreflightCard preflight={report.onChainPreflight} forensics={report.forensics} />
           <ForensicFindingsCard flags={report.survival.flags} />
           <DriftHistoryCard history={history} />
           <RoundTripCurve analysis={report.roundTrip} />

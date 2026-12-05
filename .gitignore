@@ -22,8 +22,9 @@ apps/mobile/android/app/build/
 apps/mobile/android/build/
 apps/mobile/android/local.properties
 
-# Runtime SQLite databases
-data/
+# Runtime SQLite databases (keep empirical calibration JSON tracked)
+data/*
+!data/mainnet-backtest.json
 *.db
 *.db-wal
 *.db-shm

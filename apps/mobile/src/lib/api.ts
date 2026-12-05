@@ -2,6 +2,7 @@ import type {
   DataSourceTier,
   GuardrailEvaluationResult,
   GuardrailPolicy,
+  MainnetBacktestReport,
   MriHistoryResponse,
   RadarItem,
   RadarResponse,
@@ -97,6 +98,7 @@ export interface ServerWatchlistItem {
 
 export const api = {
   getHealth: () => requestJson<HealthResponse>('/api/health'),
+  getMainnetBenchmark: () => requestJson<MainnetBacktestReport>('/api/benchmark/mainnet'),
   getRadar: (tab: 'trending' | 'new' | 'liquid') =>
     requestJson<RadarResponse>(`/api/radar?tab=${tab}`),
   search: (q: string) => requestJson<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),

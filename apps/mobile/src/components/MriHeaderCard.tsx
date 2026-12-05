@@ -117,9 +117,9 @@ export function MriHeaderCard({ report, onOpenProofCard }: MriHeaderCardProps) {
       <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
         <div className="flex items-center gap-2">
           <AttributionBadge tier={report.dataTier} />
-          {report.cacheStatus === 'cached_snapshot' && (
+          {(report.stale || report.cacheStatus === 'cached_snapshot') && (
             <span className="font-mono-num text-[10px] text-[#F59E0B]">
-              · Cached {report.cachedAt ? formatTimeAgo(report.cachedAt) : 'snapshot'}
+              · Stale cache {report.cachedAt ? formatTimeAgo(report.cachedAt) : 'snapshot'}
             </span>
           )}
         </div>

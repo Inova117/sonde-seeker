@@ -12,6 +12,7 @@ import {
 } from '../lib/seeker.js';
 import { useSentinelStream } from '../hooks/useSentinelStream.js';
 import { AttributionBadge } from '../components/AttributionBadge.js';
+import { MainnetCalibrationCard } from '../components/MainnetCalibrationCard.js';
 import { SentinelAlertsCard } from '../components/SentinelAlertsCard.js';
 import { SentinelGuardrailsCard } from '../components/SentinelGuardrailsCard.js';
 
@@ -254,6 +255,8 @@ export function SentinelView({
         onTestHaptic={() => void triggerHaptic('heavy')}
         onTestAlert={() => void handleTestAlert()}
       />
+
+      <MainnetCalibrationCard />
 
       {/* Infrastructure Provenance */}
       <div className="rounded-2xl border border-white/[0.07] bg-[#0E0E10] p-4">

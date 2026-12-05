@@ -265,9 +265,9 @@ export function RadarView({
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2">
         <AttributionBadge tier={radar?.dataTier} />
         <div className="flex items-center gap-2 font-mono-num text-[10px] text-[#98989F]">
-          {radar?.cacheStatus === 'cached_snapshot' && (
+          {(radar?.stale || radar?.cacheStatus === 'cached_snapshot') && (
             <span className="text-[#F59E0B]">
-              Cached {radar.cachedAt ? formatTimeAgo(radar.cachedAt) : 'snapshot'}
+              Stale cache · {radar.cachedAt ? formatTimeAgo(radar.cachedAt) : 'snapshot'}
             </span>
           )}
           <span>

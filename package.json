@@ -16,7 +16,8 @@
     "android:sync": "pnpm --filter @sonde/mobile build && pnpm --filter @sonde/mobile android:sync",
     "android:apk": "pnpm --filter @sonde/mobile android:apk",
     "verify:live": "node scripts/verify-live.mjs",
-    "scan:mainnet": "node scripts/scan-mainnet.mjs"
+    "scan:mainnet": "node scripts/scan-mainnet.mjs",
+    "benchmark:mainnet": "pnpm --filter @sonde/api exec tsx ../../scripts/mainnet-backtest.ts"
   },
   "engines": {
     "node": ">=20.0.0"
