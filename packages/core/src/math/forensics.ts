@@ -16,7 +16,14 @@ export function emptyToken2022Extensions(): Token2022ExtensionSummary {
     permanentDelegateAddress: null,
     isNonTransferable: false,
     defaultAccountStateFrozen: false,
+    hasTransferHook: false,
+    transferHookProgramId: null,
+    hasMintCloseAuthority: false,
+    mintCloseAuthority: null,
+    hasConfidentialTransfer: false,
+    tlvVerified: false,
     rawExtensionNames: [],
+    rawExtensionTypes: [],
   };
 }
 
@@ -68,6 +75,26 @@ export function parseToken2022Extensions(rawExtensions: unknown): Token2022Exten
       if (accountState === 'frozen') {
         summary.defaultAccountStateFrozen = true;
       }
+    }
+
+    if (item.extension === 'transferHook') {
+      const programId = typeof state.programId === 'string' ? state.programId : null;
+      if (programId && programId.length > 0) {
+        summary.hasTransferHook = true;
+        summary.transferHookProgramId = programId;
+      }
+    }
+
+    if (item.extension === 'mintCloseAuthority') {
+      const closeAuth = typeof state.closeAuthority === 'string' ? state.closeAuthority : null;
+      if (closeAuth && closeAuth.length > 0) {
+        summary.hasMintCloseAuthority = true;
+        summary.mintCloseAuthority = closeAuth;
+      }
+    }
+
+    if (item.extension === 'confidentialTransferMint') {
+      summary.hasConfidentialTransfer = true;
     }
   }
 
@@ -130,6 +157,11 @@ export function analyzeForensics(
     hasPermanentDelegate: ext.hasPermanentDelegate,
     isNonTransferable: ext.isNonTransferable,
     defaultAccountStateFrozen: ext.defaultAccountStateFrozen,
+    hasTransferHook: Boolean(ext.hasTransferHook),
+    transferHookProgramId: ext.transferHookProgramId ?? null,
+    hasMintCloseAuthority: Boolean(ext.hasMintCloseAuthority),
+    hasConfidentialTransfer: Boolean(ext.hasConfidentialTransfer),
+    tlvVerified: Boolean(ext.tlvVerified),
     top10HolderPct: token.top10HolderPct,
     holdersCount: token.holdersCount,
     developerHoldingPct: token.developerHoldingPct,

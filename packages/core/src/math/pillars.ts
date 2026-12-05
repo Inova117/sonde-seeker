@@ -1,6 +1,7 @@
 import type {
   ForensicsAnalysis,
   LiquidityMicrostructureAnalysis,
+  OnChainPreflightResult,
   RiskFlag,
   RoundTripAnalysis,
   WashIndexAnalysis,
@@ -15,8 +16,20 @@ function clamp(v: number, min: number, max: number): number {
 export function scoreExecutionPillar(
   roundTrip: RoundTripAnalysis,
   flags: RiskFlag[],
-  applyHardCap: HardCapCallback
+  applyHardCap: HardCapCallback,
+  preflight?: OnChainPreflightResult
 ): number {
+  if (preflight?.executed && preflight.programError) {
+    applyHardCap(28, `Mainnet simulateTransaction reverted: ${preflight.programError}`);
+    flags.push({
+      id: 'exec-preflight-revert',
+      severity: 'critical',
+      pillar: 'execution',
+      title: 'On-Chain Preflight Simulation Reverted',
+      detail: `Solana Mainnet simulateTransaction failed with BPF error: ${preflight.programError}`,
+      metricValue: 'REVERT',
+    });
+  }
   if (roundTrip.isUnsellableTrap) {
     applyHardCap(10, 'Unsellable exit trap detected in live Jupiter round-trip simulation.');
     flags.push({
@@ -159,6 +172,30 @@ export function scoreCustodyPillar(
       title: `Token-2022 Protocol Transfer Fee (${feePct.toFixed(2)}%)`,
       detail: `Every on-chain transfer deducts ${forensics.transferFeeBps} bps at the Solana token program level.`,
       metricValue: `${feePct.toFixed(2)}% FEE`,
+    });
+  }
+
+  if (forensics.hasTransferHook) {
+    score -= 22;
+    flags.push({
+      id: 'custody-transfer-hook',
+      severity: 'warning',
+      pillar: 'custody',
+      title: 'Token-2022 External TransferHook Program',
+      detail: `Transfers invoke custom BPF hook ${forensics.transferHookProgramId ?? 'program'}, which can block or tax exits dynamically.`,
+      metricValue: 'HOOK',
+    });
+  }
+
+  if (forensics.hasMintCloseAuthority) {
+    score -= 8;
+    flags.push({
+      id: 'custody-mint-close',
+      severity: 'warning',
+      pillar: 'custody',
+      title: 'Token-2022 Mint Close Authority Set',
+      detail: 'MintCloseAuthority extension is enabled in binary TLV.',
+      metricValue: 'CLOSE AUTH',
     });
   }
 

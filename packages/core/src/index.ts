@@ -7,6 +7,11 @@ export {
   emptyToken2022Extensions,
   parseToken2022Extensions,
 } from './math/forensics.js';
+export {
+  encodeBase58,
+  parseRawSplMintAccount,
+  type DecodedRawMintAccount,
+} from './math/tlv.js';
 export { analyzeRoundTripCurve } from './math/roundTrip.js';
 export { computeSurvivalScore, type SurvivalScoreInputs } from './math/safetyScore.js';
 export { computeMriDrift, DEFAULT_DRIFT_THRESHOLDS, type DriftThresholds } from './math/drift.js';

@@ -14,6 +14,7 @@ import {
   emptyToken2022Extensions,
   estimateFrictionBpsForSize,
   evaluateGuardrailPolicy,
+  parseRawSplMintAccount,
   parseToken2022Extensions,
   type MriSnapshotRecord,
   type OhlcvCandle,
@@ -738,5 +739,113 @@ describe('@sonde/core — 8. Wallet Portfolio MRI (Paper vs Real Liquid Exit Val
     expect(portfolio.toxicPositionsCount).toBe(1);
     expect(portfolio.portfolioHealthScore).toBeLessThan(40);
     expect(portfolio.attribution).toBe('Data by CoinGecko API');
+  });
+});
+
+describe('@sonde/core — 9. Binary Token-2022 TLV Parser & Preflight Circuit Breaker', () => {
+  function writeTlv(type: number, payload: Uint8Array): Uint8Array {
+    const out = new Uint8Array(4 + payload.length);
+    out[0] = type & 0xff;
+    out[1] = (type >> 8) & 0xff;
+    out[2] = payload.length & 0xff;
+    out[3] = (payload.length >> 8) & 0xff;
+    out.set(payload, 4);
+    return out;
+  }
+
+  it('decodes raw 82-byte SPL Mint + binary Token-2022 TLV extensions directly from bytes', () => {
+    const base = new Uint8Array(166);
+    // mintAuthorityOption = 0 (revoked), supply = 1_000_000 (0x0f4240), decimals = 6, isInitialized = 1
+    base[36] = 0x40;
+    base[37] = 0x42;
+    base[38] = 0x0f;
+    base[44] = 6;
+    base[45] = 1;
+    // freezeAuthorityOption = 1 with non-zero pubkey
+    base[46] = 1;
+    base.fill(7, 50, 82);
+    // Token-2022 AccountType = 1 (Mint)
+    base[165] = 1;
+
+    // TransferFeeConfig (type 1, 108B): newerTransferFee bps = 250 (2.5%) at offset 106..107
+    const feeBody = new Uint8Array(108);
+    feeBody[106] = 250;
+    feeBody[107] = 0;
+    feeBody[98] = 100; // newer maxFee = 100
+
+    // MintCloseAuthority (type 3, 32B)
+    const closeBody = new Uint8Array(32).fill(3);
+    // ConfidentialTransferMint (type 4, 65B)
+    const confBody = new Uint8Array(65);
+    // DefaultAccountState = Frozen (type 5, 1B = 2)
+    const frozenBody = new Uint8Array([2]);
+    // NonTransferable (type 9, 0B)
+    const nonTransferBody = new Uint8Array(0);
+    // PermanentDelegate (type 12, 32B)
+    const delegateBody = new Uint8Array(32).fill(9);
+    // TransferHook (type 14, 64B: 32B auth + 32B programId)
+    const hookBody = new Uint8Array(64);
+    hookBody.fill(5, 32, 64);
+
+    const tlvs = [
+      writeTlv(1, feeBody),
+      writeTlv(3, closeBody),
+      writeTlv(4, confBody),
+      writeTlv(5, frozenBody),
+      writeTlv(9, nonTransferBody),
+      writeTlv(12, delegateBody),
+      writeTlv(14, hookBody),
+    ];
+
+    const totalLen = base.length + tlvs.reduce((s, b) => s + b.length, 0);
+    const full = new Uint8Array(totalLen);
+    full.set(base, 0);
+    let offset = base.length;
+    for (const tlv of tlvs) {
+      full.set(tlv, offset);
+      offset += tlv.length;
+    }
+
+    const decoded = parseRawSplMintAccount(full);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.mintAuthority).toBeNull();
+    expect(decoded!.freezeAuthority).toBeTruthy();
+    expect(decoded!.supplyRaw).toBe('1000000');
+    expect(decoded!.decimals).toBe(6);
+    expect(decoded!.isInitialized).toBe(true);
+
+    const ext = decoded!.token2022Extensions;
+    expect(ext.tlvVerified).toBe(true);
+    expect(ext.hasTransferFee).toBe(true);
+    expect(ext.transferFeeBps).toBe(250);
+    expect(ext.hasMintCloseAuthority).toBe(true);
+    expect(ext.hasConfidentialTransfer).toBe(true);
+    expect(ext.defaultAccountStateFrozen).toBe(true);
+    expect(ext.isNonTransferable).toBe(true);
+    expect(ext.hasPermanentDelegate).toBe(true);
+    expect(ext.hasTransferHook).toBe(true);
+    expect(ext.transferHookProgramId).toBeTruthy();
+  });
+
+  it('hard-caps survival score <= 28 CRITICAL when onChainPreflight simulateTransaction reverts', () => {
+    const rep = makeReport();
+    const score = computeSurvivalScore({
+      roundTrip: rep.roundTrip,
+      forensics: rep.forensics,
+      washIndex: rep.washIndex,
+      liquidity: rep.liquidity,
+      onChainPreflight: {
+        executed: true,
+        rpcSlot: 477_874_437,
+        unitsConsumed: 18_420,
+        programError: '{"InstructionError":[2,{"Custom":6001}]}',
+        logsSample: ['Program TransferHook failed: custom program error: 0x1771'],
+        mode: 'jupiter_swap_simulation',
+        durationMs: 310,
+      },
+    });
+    expect(score.score).toBeLessThanOrEqual(28);
+    expect(score.verdict).toBe('CRITICAL');
+    expect(score.flags.some((f) => f.id === 'exec-preflight-revert')).toBe(true);
   });
 });

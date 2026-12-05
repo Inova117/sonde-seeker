@@ -1,6 +1,7 @@
 import type {
   ForensicsAnalysis,
   LiquidityMicrostructureAnalysis,
+  OnChainPreflightResult,
   RiskFlag,
   RoundTripAnalysis,
   SurvivalScoreResult,
@@ -23,6 +24,7 @@ export interface SurvivalScoreInputs {
   forensics: ForensicsAnalysis;
   washIndex: WashIndexAnalysis;
   liquidity: LiquidityMicrostructureAnalysis;
+  onChainPreflight?: OnChainPreflightResult;
 }
 
 /**
@@ -30,7 +32,7 @@ export interface SurvivalScoreInputs {
  * Weights: Execution Exitability (35%), Custody & Holders (25%),
  * Microstructure Authenticity (25%), Liquidity Depth (15%).
  * Applies hard circuit-breaker caps for honeypots, non-transferable mints,
- * and Token-2022 permanent delegates.
+ * Token-2022 permanent delegates, and reverting on-chain preflight simulations.
  */
 export function computeSurvivalScore(input: SurvivalScoreInputs): SurvivalScoreResult {
   const flags: RiskFlag[] = [];
@@ -42,7 +44,12 @@ export function computeSurvivalScore(input: SurvivalScoreInputs): SurvivalScoreR
     }
   };
 
-  const execution = scoreExecutionPillar(input.roundTrip, flags, applyHardCap);
+  const execution = scoreExecutionPillar(
+    input.roundTrip,
+    flags,
+    applyHardCap,
+    input.onChainPreflight
+  );
   const custody = scoreCustodyPillar(input.forensics, flags, applyHardCap);
   const microstructure = scoreMicrostructurePillar(input.washIndex, flags);
   const depth = scoreDepthPillar(input.liquidity, flags);

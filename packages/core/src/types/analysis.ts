@@ -96,11 +96,30 @@ export interface ForensicsAnalysis {
   hasPermanentDelegate: boolean;
   isNonTransferable: boolean;
   defaultAccountStateFrozen: boolean;
+  hasTransferHook?: boolean;
+  transferHookProgramId?: string | null;
+  hasMintCloseAuthority?: boolean;
+  hasConfidentialTransfer?: boolean;
+  tlvVerified?: boolean;
   top10HolderPct: number | null;
   holdersCount: number | null;
   developerHoldingPct: number | null;
   sourceDiscrepancyDetected: boolean;
   discrepancyDetails: string | null;
+}
+
+export interface OnChainPreflightResult {
+  executed: boolean;
+  rpcSlot: number | null;
+  unitsConsumed: number | null;
+  programError: string | null;
+  logsSample: string[];
+  mode:
+    | 'jupiter_swap_simulation'
+    | 'rpc_mint_preflight'
+    | 'skipped_no_route'
+    | 'rpc_unavailable';
+  durationMs: number;
 }
 
 export type RiskSeverity = 'critical' | 'warning' | 'positive';
@@ -201,10 +220,12 @@ export interface TokenMriReport {
   liquidity: LiquidityMicrostructureAnalysis;
   forensics: ForensicsAnalysis;
   roundTrip: RoundTripAnalysis;
+  onChainPreflight?: OnChainPreflightResult;
   survival: SurvivalScoreResult;
   receiptSha256?: string;
   drift?: MriDriftSummary | null;
   cacheStatus?: 'live' | 'cached_snapshot';
+  stale?: boolean;
   cachedAt?: string;
   timingsMs: {
     total: number;

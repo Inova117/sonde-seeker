@@ -93,7 +93,14 @@ export interface Token2022ExtensionSummary {
   permanentDelegateAddress: string | null;
   isNonTransferable: boolean;
   defaultAccountStateFrozen: boolean;
+  hasTransferHook?: boolean;
+  transferHookProgramId?: string | null;
+  hasMintCloseAuthority?: boolean;
+  mintCloseAuthority?: string | null;
+  hasConfidentialTransfer?: boolean;
+  tlvVerified?: boolean;
   rawExtensionNames: string[];
+  rawExtensionTypes?: number[];
 }
 
 export interface SolanaMintOnChainState {
@@ -129,6 +136,7 @@ export interface RadarResponse {
   dataTier: DataSourceTier;
   solPriceUsd: number;
   cacheStatus?: 'live' | 'cached_snapshot';
+  stale?: boolean;
   cachedAt?: string;
   items: RadarItem[];
 }
