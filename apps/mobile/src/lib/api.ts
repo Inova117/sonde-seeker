@@ -12,10 +12,43 @@ import type {
   WalletPortfolioMriReport,
 } from '@sonde/core';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const API_OVERRIDE_KEY = 'sonde_api_base_url';
+const BUILD_TIME_API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/$/, '') ?? '';
+
+/**
+ * Resolves the SONDE API base URL cleanly for:
+ * 1) Optional runtime override (localStorage) for pointing an installed APK to production HTTPS without rebuilding
+ * 2) Build-time VITE_API_BASE_URL (for production Seeker APK / CDN builds)
+ * 3) Same-origin relative URLs (for unified `pnpm start` server & Vite dev proxy)
+ */
+export function resolveApiBaseUrl(): string {
+  try {
+    const runtime = window.localStorage.getItem(API_OVERRIDE_KEY)?.trim();
+    if (runtime && (runtime.startsWith('https://') || runtime.startsWith('http://'))) {
+      return runtime.replace(/\/$/, '');
+    }
+  } catch {
+    // storage unavailable
+  }
+  return BUILD_TIME_API_BASE;
+}
+
+export function setApiBaseUrlOverride(url: string | null): void {
+  try {
+    if (!url || !url.trim()) {
+      window.localStorage.removeItem(API_OVERRIDE_KEY);
+    } else {
+      window.localStorage.setItem(API_OVERRIDE_KEY, url.trim().replace(/\/$/, ''));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const base = resolveApiBaseUrl();
+  const res = await fetch(`${base}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
@@ -148,7 +181,7 @@ export const api = {
     requestJson<{ status: string; mint: string }>(`/api/watchlist/${encodeURIComponent(mint)}`, {
       method: 'DELETE',
     }),
-  getSentinelStreamUrl: () => `${API_BASE}/api/sentinel/stream`,
+  getSentinelStreamUrl: () => `${resolveApiBaseUrl()}/api/sentinel/stream`,
   quoteRoundTrip: (mint: string, sizeSol: number, slippageBps = 150) =>
     requestJson<SingleRoundTripResponse>(
       `/api/quote/roundtrip?mint=${encodeURIComponent(mint)}&sizeSol=${sizeSol}&slippageBps=${slippageBps}`

@@ -59,7 +59,6 @@ const GROUP_B_CURATED_RISK: TargetMint[] = [
   { mint: 'CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo', symbol: 'BERN', name: 'BonkEarn (Token-2022 5% Fee)', group: 'B_longtail_risk', source: 'token2022-curated' },
   { mint: 'FLUXBmPhT3Fd1EDVFdg46YREqHBeNypn1h4EbnTzWERX', symbol: 'FLUXB', name: 'FluxBot (Token-2022)', group: 'B_longtail_risk', source: 'token2022-curated' },
   { mint: 'MEANeD3XDdUmNMsRGjASkSWdC8prLYsoRJ61pPeHctD', symbol: 'MEAN', name: 'Mean Finance (Low-Liq)', group: 'B_longtail_risk', source: 'illiquid-curated' },
-  { mint: '6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN', symbol: 'TRUMP', name: 'Official Trump', group: 'B_longtail_risk', source: 'longtail-volatile' },
   { mint: 'FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P', symbol: 'MELANIA', name: 'Melania Meme', group: 'B_longtail_risk', source: 'longtail-volatile' },
 ];
 
@@ -256,15 +255,16 @@ async function main() {
   process.stdout.write('[BACKTEST] Discovering live Solana Mainnet pools from CoinGecko Onchain API...\n');
 
   const solPriceUsd = await coingecko.getSolPriceUsd();
-  const [trendingP1, newP1, topP1, newP2] = await Promise.all([
+  const [trendingP1, newP1, topP1, newP2, newP3] = await Promise.all([
     coingecko.getTrendingPools(1).catch(() => []),
     coingecko.getNewPools(1).catch(() => []),
     coingecko.getTopPools(1).catch(() => []),
     coingecko.getNewPools(2).catch(() => []),
+    coingecko.getNewPools(3).catch(() => []),
   ]);
 
   const poolByMint = new Map<string, PoolSummary>();
-  for (const pool of [...topP1, ...trendingP1, ...newP1, ...newP2]) {
+  for (const pool of [...topP1, ...trendingP1, ...newP1, ...newP2, ...newP3]) {
     if (!pool.baseMint) continue;
     const prev = poolByMint.get(pool.baseMint);
     if (!prev || pool.reserveUsd > prev.reserveUsd) {
@@ -285,8 +285,12 @@ async function main() {
     targets.push({ ...t, poolHint: poolByMint.get(t.mint) });
   }
 
-  // Add live long-tail pools from CoinGecko new_pools + trending_pools up to 50 total mints
-  const liveCandidates = [...newP1, ...newP2, ...trendingP1];
+  // Add genuine live long-tail pools from CoinGecko new_pools (pages 1-3) + thin/high-churn trending pools
+  const riskyTrending = trendingP1.filter((p) => {
+    const churn = p.reserveUsd > 0 ? p.volume24hUsd / p.reserveUsd : 0;
+    return p.reserveUsd < 100_000 || churn >= 12;
+  });
+  const liveCandidates = [...newP1, ...newP2, ...newP3, ...riskyTrending];
   for (const pool of liveCandidates) {
     if (targets.length >= 50) break;
     if (!pool.baseMint || seenMints.has(pool.baseMint)) continue;
@@ -385,10 +389,16 @@ async function main() {
     }
 
     const sortedPools = [...pools].sort((a, b) => b.reserveUsd - a.reserveUsd);
-    const washIndex = analyzeWashIndex(trades);
-    const liquidity = analyzeLiquidityMicrostructure(sortedPools, candles, '15m');
-    const forensics = analyzeForensics(onChain, tokenMeta);
     const roundTrip = analyzeRoundTripCurve([p1.probe, p10.probe], solPriceUsd);
+    const washIndex = analyzeWashIndex(trades);
+    const liquidity = analyzeLiquidityMicrostructure(
+      sortedPools,
+      candles,
+      '15m',
+      Date.now(),
+      roundTrip
+    );
+    const forensics = analyzeForensics(onChain, tokenMeta);
     const survival = computeSurvivalScore({
       roundTrip,
       forensics,

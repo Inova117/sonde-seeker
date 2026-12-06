@@ -28,13 +28,18 @@ export function MriHeaderCard({ report, onOpenProofCard }: MriHeaderCardProps) {
           <TokenAvatar symbol={report.token.symbol} imageUrl={report.token.imageUrl} size="lg" />
 
           <div className="min-w-0">
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="truncate text-[18px] font-bold tracking-tight text-[#FAFAFA]">
                 {report.token.symbol}
               </h2>
               <span className={`font-mono-num text-[11px] font-semibold uppercase ${verdict.text}`}>
                 {verdict.label}
               </span>
+              {report.survival.custodyProfile === 'centralized_issuer' && (
+                <span className="font-mono-num text-[10px] font-medium text-[#F59E0B]">
+                  · Centralized Issuer
+                </span>
+              )}
             </div>
             <div className="truncate text-[12px] text-[#8E8E93]">{report.token.name}</div>
             <div className="mt-1 flex items-baseline gap-2">

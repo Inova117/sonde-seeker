@@ -247,9 +247,20 @@ export function MicrostructureBreakdown({ report }: MicrostructureBreakdownProps
         <div className="mt-3 grid grid-cols-2 gap-2">
           <MetricTile
             label="Combined Reserves"
-            value={formatCompactUsd(liquidity.totalLiquidityUsd)}
-            sub={`Primary ${liquidity.primaryPoolSharePct.toFixed(0)}%`}
+            value={
+              liquidity.liquidityProvenance === 'jupiter-depth-inferred'
+                ? 'Deep (Jupiter)'
+                : formatCompactUsd(liquidity.totalLiquidityUsd)
+            }
+            sub={
+              liquidity.liquidityProvenance === 'jupiter-depth-inferred'
+                ? 'Inferred · <1% large RT'
+                : liquidity.liquidityProvenance === 'unavailable'
+                  ? 'Provenance unavailable'
+                  : `Primary ${liquidity.primaryPoolSharePct.toFixed(0)}% · CoinGecko`
+            }
             tone={
+              liquidity.liquidityProvenance === 'jupiter-depth-inferred' ||
               liquidity.totalLiquidityUsd >= 200_000
                 ? 'positive'
                 : liquidity.totalLiquidityUsd >= 25_000
