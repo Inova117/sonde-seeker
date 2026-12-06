@@ -135,10 +135,16 @@ export class MriService {
     const jupMs = Math.round(performance.now() - jupStart);
 
     // Stage 3: Pure quantitative microstructure & safety engine (@sonde/core)
-    const washIndex = analyzeWashIndex(trades);
-    const liquidity = analyzeLiquidityMicrostructure(sortedPools, candles, timeframe);
-    const forensics = analyzeForensics(onChain, cgTokenBundle.token);
     const roundTrip = analyzeRoundTripCurve(probes, solPriceUsd);
+    const washIndex = analyzeWashIndex(trades);
+    const liquidity = analyzeLiquidityMicrostructure(
+      sortedPools,
+      candles,
+      timeframe,
+      Date.now(),
+      roundTrip
+    );
+    const forensics = analyzeForensics(onChain, cgTokenBundle.token);
     const survival = computeSurvivalScore({
       roundTrip,
       forensics,

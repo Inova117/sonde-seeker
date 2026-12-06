@@ -9,7 +9,7 @@ import {
   type TokenMriReport,
 } from '@sonde/core';
 import { loadConfig, type AppConfig } from '../src/config.js';
-import { SlidingWindowLimiter, SwrCache } from '../src/cache.js';
+import { BoundedLruCache, SlidingWindowLimiter, SwrCache } from '../src/cache.js';
 import { CircuitBreaker } from '../src/circuitBreaker.js';
 import { buildMintAccountPreflightTxBase64 } from '../src/clients/txPreflight.js';
 import { SondeStore } from '../src/db/store.js';
@@ -1063,5 +1063,111 @@ describe('@sonde/api — 8. V6 Preflight simulateTransaction, Circuit Breaker & 
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('@sonde/api — 9. V7 BoundedLruCache, SQLite Migrations/FTS5/Pruning & OpenAPI 3.1', () => {
+  it('enforces maxEntries LRU eviction, TTL expiry, and observability metrics on BoundedLruCache', () => {
+    const lru = new BoundedLruCache<string, number>(2, 5_000);
+    lru.set('a', 1, 5_000, 1000);
+    lru.set('b', 2, 5_000, 1000);
+    expect(lru.get('a', 1200)).toBe(1); // promotes 'a', 'b' is oldest
+    lru.set('c', 3, 5_000, 1300); // evicts 'b'
+    expect(lru.get('b', 1400)).toBeUndefined();
+    expect(lru.get('a', 1400)).toBe(1);
+    expect(lru.get('c', 7000)).toBeUndefined(); // TTL expired
+
+    const m = lru.metrics();
+    expect(m.maxEntries).toBe(2);
+    expect(m.evictions).toBe(1);
+    expect(m.hits).toBe(2);
+    expect(m.misses).toBe(2);
+    expect(m.hitRatePct).toBe(50);
+  });
+
+  it('tracks schema_migrations, indexes snapshots/alerts in SQLite FTS5, and prunes expired rows cleanly', async () => {
+    const deps = createTrackedDeps();
+    const app = createApp(deps);
+
+    deps.store.recordMriSnapshot({
+      mint: VALID_MINT,
+      symbol: 'PYUSD',
+      survivalScore: 15,
+      verdict: 'CRITICAL',
+      liquidityUsd: 100_000,
+      washScore: 12,
+      referenceLoss1SolPct: 0.05,
+      priceUsd: 1.0,
+      mintAuthorityActive: true,
+      freezeAuthorityActive: true,
+      hasPermanentDelegate: true,
+      receiptSha256: 'hash-old',
+      createdAt: '2020-01-01T00:00:00.000Z', // expired row for pruning
+    });
+    deps.store.recordMriSnapshot({
+      mint: VALID_MINT,
+      symbol: 'JUP',
+      survivalScore: 88,
+      verdict: 'CLEAR',
+      liquidityUsd: 2_000_000,
+      washScore: 14,
+      referenceLoss1SolPct: 0.1,
+      priceUsd: 0.85,
+      mintAuthorityActive: false,
+      freezeAuthorityActive: false,
+      hasPermanentDelegate: false,
+      receiptSha256: 'hash-fresh',
+      createdAt: new Date().toISOString(),
+    });
+
+    const statsBefore = deps.store.getStats();
+    expect(statsBefore.schemaVersion).toBe(2);
+    expect(statsBefore.ftsRows).toBeGreaterThanOrEqual(2);
+
+    const searchRes = await app.request('/api/sentinel/search?q=PYUSD');
+    expect(searchRes.status).toBe(200);
+    const searchBody = (await searchRes.json()) as {
+      engine: string;
+      attribution: string;
+      hits: Array<{ symbol: string }>;
+    };
+    expect(searchBody.engine).toBe('sqlite-fts5');
+    expect(searchBody.attribution).toBe('Data by CoinGecko API');
+    expect(searchBody.hits.some((h) => h.symbol === 'PYUSD')).toBe(true);
+
+    const pruned = deps.store.pruneOldSnapshots({ maxAgeDays: 30 });
+    expect(pruned.deletedSnapshots).toBe(1);
+    expect(deps.store.searchHistoryFts('PYUSD')).toHaveLength(0);
+    expect(deps.store.searchHistoryFts('JUP').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('serves OpenAPI 3.1 contract at GET /api/openapi.json and exposes cache metrics on GET /api/ready', async () => {
+    const deps = createTrackedDeps();
+    const app = createApp(deps);
+
+    const specRes = await app.request('/api/openapi.json');
+    expect(specRes.status).toBe(200);
+    const spec = (await specRes.json()) as { openapi: string; paths: Record<string, unknown> };
+    expect(spec.openapi).toBe('3.1.0');
+    expect(spec.paths['/api/mri/{mint}']).toBeDefined();
+    expect(spec.paths['/api/sentinel/search']).toBeDefined();
+    expect(spec.paths['/api/benchmark/mainnet']).toBeDefined();
+
+    const readyRes = await app.request('/api/ready');
+    expect(readyRes.status).toBe(200);
+    const readyBody = (await readyRes.json()) as {
+      schemaVersion: number;
+      caches: {
+        swr: { maxEntries: number };
+        coingeckoPools: { maxEntries: number };
+        solanaMints: { maxEntries: number };
+        radarRetries: { maxEntries: number };
+      };
+    };
+    expect(readyBody.schemaVersion).toBe(2);
+    expect(readyBody.caches.swr.maxEntries).toBeGreaterThan(0);
+    expect(readyBody.caches.coingeckoPools.maxEntries).toBe(250);
+    expect(readyBody.caches.solanaMints.maxEntries).toBe(300);
+    expect(readyBody.caches.radarRetries.maxEntries).toBe(32);
   });
 });

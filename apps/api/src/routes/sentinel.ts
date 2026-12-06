@@ -58,6 +58,25 @@ export function registerSentinelRoutes(app: Hono, deps: AppDependencies): void {
     });
   });
 
+  app.get('/api/sentinel/search', (c) => {
+    const q = (c.req.query('q') ?? '').trim();
+    const limit = Math.max(1, Math.min(50, Number(c.req.query('limit') ?? 25) || 25));
+    if (q.length < 2) {
+      return c.json({
+        query: q,
+        attribution: 'Data by CoinGecko API',
+        engine: 'sqlite-fts5',
+        hits: [],
+      });
+    }
+    return c.json({
+      query: q,
+      attribution: 'Data by CoinGecko API',
+      engine: 'sqlite-fts5',
+      hits: deps.store.searchHistoryFts(q, limit),
+    });
+  });
+
   app.get('/api/watchlist', (c) => {
     return c.json({
       attribution: 'Data by CoinGecko API',

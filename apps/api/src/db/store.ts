@@ -11,7 +11,6 @@ import {
   type TokenMriReport,
 } from '@sonde/core';
 import {
-  SQLITE_SCHEMA_SQL,
   mapAlertRow,
   mapSnapshotRow,
   type AlertRow,
@@ -19,7 +18,14 @@ import {
   type SnapshotRow,
   type WatchlistRow,
 } from './schema.js';
+import {
+  queryHistoryFts,
+  runRetentionPrune,
+  runSqliteMigrations,
+  type FtsSearchHit,
+} from './migrations.js';
 
+export type { FtsSearchHit } from './migrations.js';
 export type { PersistedWatchlistItem } from './schema.js';
 
 const require = createRequire(import.meta.url);
@@ -34,6 +40,9 @@ export class SondeStore {
   public readonly dbPath: string;
   private readonly maxSnapshotsPerMint: number;
   private readonly maxTotalAlerts: number;
+  private readonly retentionDays: number;
+  private readonly schemaVersion: number;
+  private readonly pruneTimer: ReturnType<typeof setInterval> | null;
   private closed = false;
 
   private readonly stmtLatestSnapshot: StatementSync;
@@ -49,15 +58,32 @@ export class SondeStore {
   private readonly stmtSaveMriCache: StatementSync;
   private readonly stmtGetMriCache: StatementSync;
 
-  constructor(dbPath: string, opts: { maxSnapshotsPerMint?: number; maxTotalAlerts?: number } = {}) {
+  constructor(
+    dbPath: string,
+    opts: { maxSnapshotsPerMint?: number; maxTotalAlerts?: number; retentionDays?: number } = {}
+  ) {
     this.dbPath = dbPath;
     this.maxSnapshotsPerMint = opts.maxSnapshotsPerMint ?? 120;
     this.maxTotalAlerts = opts.maxTotalAlerts ?? 500;
+    this.retentionDays = opts.retentionDays ?? 14;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
     this.db = new DatabaseSync(dbPath);
-    this.db.exec(SQLITE_SCHEMA_SQL);
+    this.schemaVersion = runSqliteMigrations(this.db);
+
+    // 24/7 automatic retention pruning (unref'd so it never blocks process exit)
+    this.pruneTimer =
+      dbPath !== ':memory:'
+        ? setInterval(() => {
+            try {
+              this.pruneOldSnapshots();
+            } catch {
+              // background maintenance never crashes server
+            }
+          }, 30 * 60_000)
+        : null;
+    this.pruneTimer?.unref();
 
     this.stmtLatestSnapshot = this.db.prepare(
       'SELECT * FROM mri_snapshots WHERE mint = ? ORDER BY created_at DESC, id DESC LIMIT 1'
@@ -304,16 +330,47 @@ export class SondeStore {
     }
   }
 
-  getStats(): { snapshots: number; alerts: number; watchlist: number } {
+  searchHistoryFts(rawQuery: string, limit = 25): FtsSearchHit[] {
+    return queryHistoryFts(this.db, rawQuery, limit);
+  }
+
+  pruneOldSnapshots(opts?: {
+    maxAgeDays?: number;
+    maxTotalAlerts?: number;
+  }): { deletedSnapshots: number; deletedAlerts: number } {
+    return runRetentionPrune(
+      this.db,
+      opts?.maxAgeDays ?? this.retentionDays,
+      opts?.maxTotalAlerts ?? this.maxTotalAlerts
+    );
+  }
+
+  getStats(): {
+    schemaVersion: number;
+    snapshots: number;
+    alerts: number;
+    watchlist: number;
+    ftsRows: number;
+  } {
     const s = this.db.prepare('SELECT COUNT(*) AS c FROM mri_snapshots').get() as { c: number };
     const a = this.db.prepare('SELECT COUNT(*) AS c FROM anomaly_alerts').get() as { c: number };
     const w = this.db.prepare('SELECT COUNT(*) AS c FROM watchlist_entries').get() as { c: number };
-    return { snapshots: s.c, alerts: a.c, watchlist: w.c };
+    const f = this.db.prepare('SELECT COUNT(*) AS c FROM sonde_history_fts').get() as { c: number };
+    return {
+      schemaVersion: this.schemaVersion,
+      snapshots: s.c,
+      alerts: a.c,
+      watchlist: w.c,
+      ftsRows: f.c,
+    };
   }
 
   checkpointAndClose(): void {
     if (this.closed) return;
     this.closed = true;
+    if (this.pruneTimer) {
+      clearInterval(this.pruneTimer);
+    }
     try {
       if (this.dbPath !== ':memory:') {
         this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');

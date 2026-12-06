@@ -1,6 +1,6 @@
 import type { OhlcvCandle, PoolSummary, PoolTrade, TokenMetadata } from '@sonde/core';
 import type { AppConfig } from '../config.js';
-import type { SwrCache } from '../cache.js';
+import { BoundedLruCache, type SwrCache } from '../cache.js';
 import { CoinGeckoHttp } from './coingeckoHttp.js';
 import {
   mapFallbackTokenFromPools,
@@ -25,7 +25,7 @@ interface PoolListPayload {
 export class CoinGeckoClient {
   private readonly http: CoinGeckoHttp;
   private readonly cache: SwrCache;
-  private readonly knownPoolsByMint = new Map<string, PoolSummary[]>();
+  private readonly knownPoolsByMint = new BoundedLruCache<string, PoolSummary[]>(250, 10 * 60_000);
 
   constructor(config: AppConfig, cache: SwrCache) {
     this.http = new CoinGeckoHttp(config);
@@ -34,6 +34,10 @@ export class CoinGeckoClient {
 
   get circuitBreakerState() {
     return this.http.circuitBreakerState;
+  }
+
+  get poolCacheMetrics() {
+    return this.knownPoolsByMint.metrics();
   }
 
   private rememberPools(pools: PoolSummary[]): void {

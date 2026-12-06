@@ -1,5 +1,6 @@
 import { SOL_MINT, type PoolSummary, type RadarItem, type RadarResponse } from '@sonde/core';
 import type { AppConfig } from '../config.js';
+import { BoundedLruCache } from '../cache.js';
 import type { CoinGeckoClient } from '../clients/coingecko.js';
 import type { SondeStore } from '../db/store.js';
 
@@ -60,13 +61,17 @@ function dedupeByBaseMint(pools: PoolSummary[]): PoolSummary[] {
 }
 
 export class RadarService {
-  private readonly backgroundRetryActive = new Set<string>();
+  private readonly backgroundRetryActive = new BoundedLruCache<string, number>(32, 30_000);
 
   constructor(
     private readonly config: AppConfig,
     private readonly coingecko: CoinGeckoClient,
     private readonly store?: SondeStore
   ) {}
+
+  get retryCacheMetrics() {
+    return this.backgroundRetryActive.metrics();
+  }
 
   private async fetchLiveRadar(tab: 'trending' | 'new' | 'liquid'): Promise<RadarResponse> {
     const [solPriceUsd, rawPools] = await Promise.all([
@@ -108,7 +113,7 @@ export class RadarService {
 
   private scheduleBackgroundRefresh(tab: 'trending' | 'new' | 'liquid'): void {
     if (this.backgroundRetryActive.has(tab)) return;
-    this.backgroundRetryActive.add(tab);
+    this.backgroundRetryActive.set(tab, Date.now());
     setTimeout(() => {
       this.fetchLiveRadar(tab)
         .catch(() => {

@@ -2,15 +2,19 @@ import {
   SPL_TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
   classifyTokenStandard,
-  emptyToken2022Extensions,
   parseRawSplMintAccount,
   parseToken2022Extensions,
   type SolanaMintOnChainState,
   type WalletTokenBalance,
 } from '@sonde/core';
 import type { AppConfig } from '../config.js';
-import type { SwrCache } from '../cache.js';
+import { BoundedLruCache, type SwrCache } from '../cache.js';
 import { CircuitBreaker } from '../circuitBreaker.js';
+import {
+  aggregateWalletHoldings,
+  buildUnverifiedMintState,
+  type TokenAccountsRpcResult,
+} from './solanaParsers.js';
 
 interface RpcResponse<T> {
   result?: T;
@@ -52,6 +56,10 @@ export class SolanaRpcClient {
   private readonly rpcLabel: string;
   private readonly cache: SwrCache;
   private readonly breaker = new CircuitBreaker('solana-rpc', 3, 15_000);
+  private readonly mintStateCache = new BoundedLruCache<string, SolanaMintOnChainState>(
+    300,
+    5 * 60_000
+  );
 
   constructor(config: AppConfig, cache: SwrCache) {
     this.rpcUrl = config.solanaRpcUrl;
@@ -67,6 +75,10 @@ export class SolanaRpcClient {
     return this.breaker.snapshot();
   }
 
+  get mintCacheMetrics() {
+    return this.mintStateCache.metrics();
+  }
+
   private async rpcCall<T>(method: string, params: unknown[]): Promise<T> {
     this.breaker.assertCanRequest();
     const retryDelaysMs = [900, 1800];
@@ -78,14 +90,9 @@ export class SolanaRpcClient {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'User-Agent': 'SONDE-Seeker-Terminal/2.1',
+            'User-Agent': 'SONDE-Seeker-Terminal/2.3',
           },
-          body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: 1,
-            method,
-            params,
-          }),
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
           signal: AbortSignal.timeout(9_000),
         });
       } catch (err) {
@@ -166,8 +173,7 @@ export class SolanaRpcClient {
 
   /**
    * Direct cryptographic on-chain verification of a Solana SPL / Token-2022 mint account.
-   * Fetches raw base64 account bytes and walks the binary Token-2022 TLV buffer directly
-   * with zero reliance on third-party security indexers.
+   * Fetches raw base64 account bytes and walks the binary Token-2022 TLV buffer directly.
    */
   async inspectMintAccount(mint: string): Promise<SolanaMintOnChainState> {
     return this.cache.getOrLoad(`sol:mint:${mint}`, 45_000, 300_000, async () => {
@@ -179,33 +185,22 @@ export class SolanaRpcClient {
 
         const slot = result.context?.slot ?? null;
         const value = result.value;
-
         if (!value) {
-          return {
-            verified: false,
+          return buildUnverifiedMintState({
             slot,
             rpcEndpointLabel: this.rpcLabel,
-            programId: null,
-            tokenStandard: 'unknown',
-            decimals: null,
-            supplyRaw: null,
-            isInitialized: false,
-            mintAuthority: null,
-            freezeAuthority: null,
-            token2022Extensions: emptyToken2022Extensions(),
             error: 'Mint account not found on Solana Mainnet.',
-          };
+          });
         }
 
         const programId = value.owner ?? null;
         const tokenStandard = classifyTokenStandard(programId);
 
-        // Preferred path: Direct binary SPL Mint + Token-2022 TLV decode from base64 bytes
         if (Array.isArray(value.data) && typeof value.data[0] === 'string') {
           const rawBytes = new Uint8Array(Buffer.from(value.data[0], 'base64'));
           const decoded = parseRawSplMintAccount(rawBytes);
           if (decoded) {
-            return {
+            const state: SolanaMintOnChainState = {
               verified: true,
               slot,
               rpcEndpointLabel: this.rpcLabel,
@@ -219,29 +214,23 @@ export class SolanaRpcClient {
               token2022Extensions: decoded.token2022Extensions,
               error: null,
             };
+            this.mintStateCache.set(mint, state);
+            return state;
           }
         }
 
-        // Compatibility fallback for jsonParsed payloads
         const info = !Array.isArray(value.data) ? value.data?.parsed?.info : undefined;
         if (!info) {
-          return {
-            verified: false,
+          return buildUnverifiedMintState({
             slot,
             rpcEndpointLabel: this.rpcLabel,
             programId,
             tokenStandard,
-            decimals: null,
-            supplyRaw: null,
-            isInitialized: false,
-            mintAuthority: null,
-            freezeAuthority: null,
-            token2022Extensions: emptyToken2022Extensions(),
             error: 'Account exists on Solana but is not a valid SPL / Token-2022 mint.',
-          };
+          });
         }
 
-        return {
+        const parsedState: SolanaMintOnChainState = {
           verified: true,
           slot,
           rpcEndpointLabel: this.rpcLabel,
@@ -255,21 +244,16 @@ export class SolanaRpcClient {
           token2022Extensions: parseToken2022Extensions(info.extensions),
           error: null,
         };
+        this.mintStateCache.set(mint, parsedState);
+        return parsedState;
       } catch (err) {
-        return {
-          verified: false,
+        const cached = this.mintStateCache.get(mint);
+        if (cached) return cached;
+        return buildUnverifiedMintState({
           slot: null,
           rpcEndpointLabel: this.rpcLabel,
-          programId: null,
-          tokenStandard: 'unknown',
-          decimals: null,
-          supplyRaw: null,
-          isInitialized: false,
-          mintAuthority: null,
-          freezeAuthority: null,
-          token2022Extensions: emptyToken2022Extensions(),
           error: err instanceof Error ? err.message : 'Solana RPC request failed',
-        };
+        });
       }
     });
   }
@@ -288,103 +272,24 @@ export class SolanaRpcClient {
         context?: { slot?: number };
         value?: number;
       }
-      interface TokenAccountsRes {
-        context?: { slot?: number };
-        value?: Array<{
-          account?: {
-            data?: {
-              parsed?: {
-                info?: {
-                  mint?: string;
-                  tokenAmount?: {
-                    amount?: string;
-                    decimals?: number;
-                    uiAmount?: number | null;
-                    uiAmountString?: string;
-                  };
-                };
-              };
-            };
-          };
-        }>;
-      }
 
       const [balRes, splRes, t22Res] = await Promise.all([
         this.rpcCall<BalanceRes>('getBalance', [ownerAddress, { commitment: 'confirmed' }]),
-        this.rpcCall<TokenAccountsRes>('getTokenAccountsByOwner', [
+        this.rpcCall<TokenAccountsRpcResult>('getTokenAccountsByOwner', [
           ownerAddress,
           { programId: SPL_TOKEN_PROGRAM_ID },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
-        ]).catch(() => ({ value: [] }) as TokenAccountsRes),
-        this.rpcCall<TokenAccountsRes>('getTokenAccountsByOwner', [
+        ]).catch(() => ({ value: [] }) as TokenAccountsRpcResult),
+        this.rpcCall<TokenAccountsRpcResult>('getTokenAccountsByOwner', [
           ownerAddress,
           { programId: TOKEN_2022_PROGRAM_ID },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
-        ]).catch(() => ({ value: [] }) as TokenAccountsRes),
+        ]).catch(() => ({ value: [] }) as TokenAccountsRpcResult),
       ]);
 
       const slot = balRes.context?.slot ?? splRes.context?.slot ?? t22Res.context?.slot ?? null;
       const nativeSolBalance = (balRes.value ?? 0) / 1_000_000_000;
-
-      const byMint = new Map<
-        string,
-        {
-          mint: string;
-          tokenStandard: 'spl-token' | 'token-2022';
-          amountRawBig: bigint;
-          decimals: number;
-          uiAmount: number;
-        }
-      >();
-
-      const ingest = (
-        res: TokenAccountsRes,
-        standard: 'spl-token' | 'token-2022'
-      ) => {
-        for (const item of res.value ?? []) {
-          const info = item.account?.data?.parsed?.info;
-          const mint = info?.mint;
-          const amt = info?.tokenAmount;
-          if (!mint || !amt?.amount) continue;
-          let rawBig = 0n;
-          try {
-            rawBig = BigInt(amt.amount);
-          } catch {
-            continue;
-          }
-          if (rawBig <= 0n) continue;
-          const decimals = typeof amt.decimals === 'number' ? amt.decimals : 0;
-          const ui =
-            typeof amt.uiAmount === 'number'
-              ? amt.uiAmount
-              : Number(amt.uiAmountString ?? 0);
-
-          const existing = byMint.get(mint);
-          if (existing) {
-            existing.amountRawBig += rawBig;
-            existing.uiAmount += Number.isFinite(ui) ? ui : 0;
-          } else {
-            byMint.set(mint, {
-              mint,
-              tokenStandard: standard,
-              amountRawBig: rawBig,
-              decimals,
-              uiAmount: Number.isFinite(ui) ? ui : 0,
-            });
-          }
-        }
-      };
-
-      ingest(splRes, 'spl-token');
-      ingest(t22Res, 'token-2022');
-
-      const holdings: WalletTokenBalance[] = Array.from(byMint.values()).map((h) => ({
-        mint: h.mint,
-        tokenStandard: h.tokenStandard,
-        amountRaw: h.amountRawBig.toString(),
-        decimals: h.decimals,
-        uiAmount: h.uiAmount,
-      }));
+      const holdings = aggregateWalletHoldings(splRes, t22Res);
 
       return { slot, nativeSolBalance, holdings };
     });

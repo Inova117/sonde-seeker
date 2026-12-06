@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Hono } from 'hono';
+import { buildOpenApiSpec } from '../openapi.js';
 import type { AppDependencies } from '../server.js';
 
 export function registerRadarRoutes(app: Hono, deps: AppDependencies): void {
@@ -64,16 +65,29 @@ export function registerRadarRoutes(app: Hono, deps: AppDependencies): void {
     const dbReady = deps.store.ping();
     const shuttingDown = deps.isShuttingDown?.() ?? false;
     const ready = dbReady && !shuttingDown;
+    const dbStats = dbReady ? deps.store.getStats() : null;
     return c.json(
       {
         ready,
         service: 'sonde-api',
         sqliteWal: dbReady ? 'ok' : 'unavailable',
+        schemaVersion: dbStats?.schemaVersion ?? 0,
+        ftsIndexedRows: dbStats?.ftsRows ?? 0,
         shuttingDown,
+        caches: {
+          swr: deps.cache.metrics(),
+          coingeckoPools: deps.coingecko.poolCacheMetrics,
+          solanaMints: deps.solanaRpc.mintCacheMetrics,
+          radarRetries: deps.radarService.retryCacheMetrics,
+        },
         timestamp: new Date().toISOString(),
       },
       ready ? 200 : 503
     );
+  });
+
+  app.get('/api/openapi.json', (c) => {
+    return c.json(buildOpenApiSpec());
   });
 
   app.get('/api/radar', async (c) => {
