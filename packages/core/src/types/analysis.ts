@@ -72,6 +72,8 @@ export interface WashIndexAnalysis {
     | 'insufficient_data';
 }
 
+export type LiquidityProvenance = 'coingecko-pool' | 'jupiter-depth-inferred' | 'unavailable';
+
 export interface LiquidityMicrostructureAnalysis {
   poolCount: number;
   totalLiquidityUsd: number;
@@ -84,6 +86,7 @@ export interface LiquidityMicrostructureAnalysis {
   parkinsonAnnualizedPct: number | null;
   amihudBpsPer1kUsd: number | null;
   poolAgeHours: number | null;
+  liquidityProvenance?: LiquidityProvenance;
 }
 
 export interface ForensicsAnalysis {
@@ -135,10 +138,17 @@ export interface RiskFlag {
 
 export type SurvivalVerdict = 'CLEAR' | 'CAUTION' | 'HAZARD' | 'CRITICAL';
 
+export type CustodyProfile =
+  | 'immutable'
+  | 'centralized_issuer'
+  | 'elevated_risk'
+  | 'critical_trap';
+
 export interface SurvivalScoreResult {
   score: number;
   verdict: SurvivalVerdict;
   hardCapApplied: string | null;
+  custodyProfile?: CustodyProfile;
   pillars: {
     execution: number;
     custody: number;

@@ -50,9 +50,18 @@ export function computeSurvivalScore(input: SurvivalScoreInputs): SurvivalScoreR
     applyHardCap,
     input.onChainPreflight
   );
-  const custody = scoreCustodyPillar(input.forensics, flags, applyHardCap);
-  const microstructure = scoreMicrostructurePillar(input.washIndex, flags);
-  const depth = scoreDepthPillar(input.liquidity, flags);
+  const { score: custody, custodyProfile } = scoreCustodyPillar(
+    input.forensics,
+    flags,
+    applyHardCap,
+    {
+      roundTrip: input.roundTrip,
+      washIndex: input.washIndex,
+      preflight: input.onChainPreflight,
+    }
+  );
+  const microstructure = scoreMicrostructurePillar(input.washIndex, flags, input.roundTrip);
+  const depth = scoreDepthPillar(input.liquidity, flags, input.roundTrip);
 
   const rawComposite = execution * 0.35 + custody * 0.25 + microstructure * 0.25 + depth * 0.15;
   let finalScore = Math.round(clamp(rawComposite, 0, 100));
@@ -79,6 +88,7 @@ export function computeSurvivalScore(input: SurvivalScoreInputs): SurvivalScoreR
     score: finalScore,
     verdict,
     hardCapApplied,
+    custodyProfile,
     pillars: { execution, custody, microstructure, depth },
     flags,
   };

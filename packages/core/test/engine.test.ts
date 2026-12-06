@@ -848,4 +848,59 @@ describe('@sonde/core — 9. Binary Token-2022 TLV Parser & Preflight Circuit Br
     expect(score.verdict).toBe('CRITICAL');
     expect(score.flags.some((f) => f.id === 'exec-preflight-revert')).toBe(true);
   });
+
+  it('infers institutional depth via Jupiter (zero sub-$20k penalty) when CoinGecko pool feed is throttled', () => {
+    const rt = analyzeRoundTripCurve([makeProbe(1, 0.05), makeProbe(10, 0.12)], 60);
+    const liq = analyzeLiquidityMicrostructure([], [], '15m', Date.now(), rt);
+    expect(liq.liquidityProvenance).toBe('jupiter-depth-inferred');
+
+    const rep = makeReport();
+    const score = computeSurvivalScore({
+      roundTrip: rt,
+      forensics: rep.forensics,
+      washIndex: rep.washIndex,
+      liquidity: liq,
+    });
+    expect(score.pillars.depth).toBeGreaterThanOrEqual(82);
+    expect(score.flags.some((f) => f.id === 'depth-thin-liq')).toBe(false);
+    expect(score.flags.some((f) => f.id === 'depth-jupiter-inferred')).toBe(true);
+  });
+
+  it('separates Centralized Issuer Control (classic SPL + deep exit) from rugpull/PermanentDelegate risk without whitelists', () => {
+    const rep = makeReport();
+    const deepRt = analyzeRoundTripCurve([makeProbe(1, 0.02), makeProbe(10, 0.05)], 60);
+
+    // Classic SPL with active mint & freeze + institutional exit => Centralized Issuer Control (CLEAR)
+    const issuerAsset = computeSurvivalScore({
+      roundTrip: deepRt,
+      forensics: {
+        ...rep.forensics,
+        tokenStandard: 'spl-token',
+        mintAuthorityActive: true,
+        freezeAuthorityActive: true,
+      },
+      washIndex: rep.washIndex,
+      liquidity: rep.liquidity,
+    });
+    expect(issuerAsset.custodyProfile).toBe('centralized_issuer');
+    expect(issuerAsset.score).toBeGreaterThanOrEqual(75);
+    expect(issuerAsset.flags.some((f) => f.id === 'custody-centralized-issuer')).toBe(true);
+
+    // Thin-liq SPL with active mint & freeze => severe rugpull risk (NOT centralized_issuer)
+    const thinRt = analyzeRoundTripCurve([makeProbe(1, 6.5), makeProbe(10, 32)], 60);
+    const rugAsset = computeSurvivalScore({
+      roundTrip: thinRt,
+      forensics: {
+        ...rep.forensics,
+        tokenStandard: 'spl-token',
+        mintAuthorityActive: true,
+        freezeAuthorityActive: true,
+      },
+      washIndex: rep.washIndex,
+      liquidity: { ...rep.liquidity, totalLiquidityUsd: 4_000, liquidityProvenance: 'coingecko-pool' },
+    });
+    expect(rugAsset.custodyProfile).toBe('elevated_risk');
+    expect(rugAsset.score).toBeLessThan(55);
+    expect(rugAsset.flags.some((f) => f.id === 'custody-mint-active')).toBe(true);
+  });
 });

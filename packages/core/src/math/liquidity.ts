@@ -1,4 +1,10 @@
-import type { LiquidityMicrostructureAnalysis, OhlcvCandle, PoolSummary } from '../types.js';
+import type {
+  LiquidityMicrostructureAnalysis,
+  LiquidityProvenance,
+  OhlcvCandle,
+  PoolSummary,
+  RoundTripAnalysis,
+} from '../types.js';
 
 const CANDLES_PER_YEAR: Record<'5m' | '15m' | '1h', number> = {
   '5m': 12 * 24 * 365,
@@ -6,19 +12,43 @@ const CANDLES_PER_YEAR: Record<'5m' | '15m' | '1h', number> = {
   '1h': 24 * 365,
 };
 
+function resolveLiquidityProvenance(
+  totalLiquidityUsd: number,
+  poolCount: number,
+  roundTrip?: RoundTripAnalysis
+): LiquidityProvenance {
+  if (poolCount > 0 && totalLiquidityUsd > 0) {
+    return 'coingecko-pool';
+  }
+  if (roundTrip?.available && !roundTrip.isUnsellableTrap && !roundTrip.hasAsymmetricExitTrap) {
+    const largeProbe = roundTrip.points
+      .filter((p) => p.sizeSol >= 5 && p.sellSuccess && p.roundTripLossPct !== null)
+      .sort((a, b) => b.sizeSol - a.sizeSol)[0];
+    if (largeProbe && largeProbe.roundTripLossPct! < 1.0) {
+      return 'jupiter-depth-inferred';
+    }
+    if (
+      !largeProbe &&
+      roundTrip.referenceLoss1SolPct !== null &&
+      roundTrip.referenceLoss1SolPct < 0.5
+    ) {
+      return 'jupiter-depth-inferred';
+    }
+  }
+  return 'unavailable';
+}
+
 /**
  * Computes institutional liquidity microstructure metrics from CoinGecko Onchain
- * multi-pool reserves and OHLCV candlesticks:
- *
- * - Herfindahl-Hirschman Index (HHI) of multi-pool liquidity concentration
- * - Parkinson High-Low Range Volatility Estimator
- * - Amihud Illiquidity Ratio (basis points of absolute return per $1,000 traded)
+ * multi-pool reserves and OHLCV candlesticks, with honest Jupiter depth-inference
+ * provenance when CoinGecko pool lookups are rate-limited or absent.
  */
 export function analyzeLiquidityMicrostructure(
   pools: PoolSummary[],
   candles: OhlcvCandle[],
   timeframe: '5m' | '15m' | '1h',
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  roundTrip?: RoundTripAnalysis
 ): LiquidityMicrostructureAnalysis {
   const sortedPools = [...pools].sort((a, b) => b.reserveUsd - a.reserveUsd);
   const primaryPool = sortedPools[0] ?? null;
@@ -105,6 +135,12 @@ export function analyzeLiquidityMicrostructure(
     }
   }
 
+  const liquidityProvenance = resolveLiquidityProvenance(
+    totalLiquidityUsd,
+    sortedPools.length,
+    roundTrip
+  );
+
   return {
     poolCount: sortedPools.length,
     totalLiquidityUsd: Number(totalLiquidityUsd.toFixed(2)),
@@ -117,5 +153,6 @@ export function analyzeLiquidityMicrostructure(
     parkinsonAnnualizedPct,
     amihudBpsPer1kUsd,
     poolAgeHours,
+    liquidityProvenance,
   };
 }
