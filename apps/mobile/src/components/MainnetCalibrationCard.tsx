@@ -74,7 +74,8 @@ export function MainnetCalibrationCard() {
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 font-mono-num text-[10px] text-[#98989F]">
         <span>
-          BPF Sim {data.detectionRates.preflightSimulatedCount}/{data.totalMintsEvaluated} · T22{' '}
+          Swap Sim {data.detectionRates.executableSwapSimCount ?? data.detectionRates.preflightSimulatedCount}/{data.totalMintsEvaluated} · Probe{' '}
+          {data.detectionRates.accountLoadProbeOnlyCount ?? 0} · T22{' '}
           {data.detectionRates.token2022DetectedCount}
         </span>
         <AttributionBadge compact />

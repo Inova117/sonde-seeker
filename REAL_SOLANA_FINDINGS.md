@@ -28,8 +28,8 @@ Every number in this table was measured live by SONDE’s 3-layer engine (`@sond
 - **Tokens Scanned Live:** 12 Solana mainnet mints (Trending long-tail + Fresh pool launches + Benchmarks).
 - **Elevated Risk Detected (`Score < 75`):** **4 of 12** tokens flagged `CAUTION`, `HAZARD`, or `CRITICAL`.
 - **Steep Round-Trip Friction (`1 SOL RT Loss >= 3%`):** **2** tokens would immediately lose $\ge 3\%$ on a mere 1 SOL (~$57) round-trip entry & exit.
-- **Token-2022 Mints Inspected On-Chain:** **6** verified directly via Solana Mainnet RPC `getAccountInfo(jsonParsed)`.
-- **Pre-Trade Guardrail Interventions (`WARN / BLOCK` at 1 SOL):** **4 of 12** swaps flagged or blocked automatically before signing.
+- **Token-2022 Mints Inspected On-Chain:** **6** decoded directly via Solana Mainnet RPC `getAccountInfo(encoding: "base64")` raw binary SPL/Token-2022 TLV + live cluster `getEpochInfo`.
+- **API Pre-Trade Guardrail Verdicts (`WARN / BLOCK` at 1 SOL):** **4 of 12** evaluated mints returned automated `WARN` or `BLOCK` policy verdicts via `POST /api/guardrail/evaluate` (note: preflight policy evaluation verdicts, not live signed wallet interventions).
 
 ## 3. Live Wallet Portfolio Real-Exit MRI Sample
 

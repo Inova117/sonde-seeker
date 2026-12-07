@@ -211,8 +211,8 @@ async function main() {
       `- **Tokens Scanned Live:** ${findings.length} Solana mainnet mints (Trending long-tail + Fresh pool launches + Benchmarks).`,
       `- **Elevated Risk Detected (\`Score < 75\`):** **${cautiousOrWorse.length} of ${findings.length}** tokens flagged \`CAUTION\`, \`HAZARD\`, or \`CRITICAL\`.`,
       `- **Steep Round-Trip Friction (\`1 SOL RT Loss >= 3%\`):** **${highSlippage.length}** tokens would immediately lose $\\ge 3\\%$ on a mere 1 SOL (~$${health.solPriceUsd?.toFixed(0) ?? 55}) round-trip entry & exit.`,
-      `- **Token-2022 Mints Inspected On-Chain:** **${token2022Found.length}** verified directly via Solana Mainnet RPC \`getAccountInfo(jsonParsed)\`.`,
-      `- **Pre-Trade Guardrail Interventions (\`WARN / BLOCK\` at 1 SOL):** **${blockedOrWarned.length} of ${findings.length}** swaps flagged or blocked automatically before signing.`
+      `- **Token-2022 Mints Inspected On-Chain:** **${token2022Found.length}** decoded directly via Solana Mainnet RPC \`getAccountInfo(encoding: "base64")\` raw binary SPL/Token-2022 TLV + live cluster \`getEpochInfo\`.`,
+      `- **API Pre-Trade Guardrail Verdicts (\`WARN / BLOCK\` at 1 SOL):** **${blockedOrWarned.length} of ${findings.length}** evaluated mints returned automated \`WARN\` or \`BLOCK\` policy verdicts via \`POST /api/guardrail/evaluate\` (preflight policy verdicts, not live signed wallet interventions).`
     );
 
     if (walletReport) {
