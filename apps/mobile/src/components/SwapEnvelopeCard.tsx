@@ -55,8 +55,8 @@ export function SwapEnvelopeCard({ preparedTx, txSignature }: SwapEnvelopeCardPr
       <div className="mt-1.5 space-y-0.5 font-mono-num text-[10px] text-[#98989F]">
         <div>Signer: {shortAddress(env.connectedWallet, 6, 6)}</div>
         <div>
-          Effective Min Out: {env.minOutputAmountRaw} raw (from {env.expectedOutAmountRaw} @{' '}
-          {(env.slippageBps / 100).toFixed(2)}% Jupiter /swap slippage cap)
+          Slippage-Protected Floor: {env.minOutputAmountRaw} raw (computed from{' '}
+          {(env.slippageBps / 100).toFixed(2)}% slippageBps sent to Jupiter /swap)
         </div>
         <div>Route SHA-256: {env.routeFingerprint.slice(0, 20)}…</div>
         <div>TxDigest SHA-256: {env.txMessageHash.slice(0, 20)}…</div>

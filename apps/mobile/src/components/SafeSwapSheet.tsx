@@ -177,7 +177,10 @@ export function SafeSwapSheet({
         throw new Error('Transaction digest changed before MWA handoff; signing refused.');
       }
       const { signAndSendUnsignedTx } = await import('../lib/mwa.js');
-      const sig = await signAndSendUnsignedTx(preparedTx.unsignedTransactionBase64, wallet);
+      const sig = await signAndSendUnsignedTx(preparedTx.unsignedTransactionBase64, wallet, {
+        expectedWalletPubkey: env.connectedWallet,
+        quoteExpiresAtIso: env.quoteExpiresAt,
+      });
       setTxSignature(sig);
       await triggerHaptic('success');
     } catch (err) {

@@ -44,6 +44,9 @@ export interface WalletPortfolioMriReport {
   nativeSolValueUsd: number;
   totalSplAccountCount: number;
   inspectedPositionCount: number;
+  totalTokenAccounts: number;
+  scannedCount: number;
+  unpricedCount: number;
   totalPaperValueUsd: number;
   totalRealExitValueUsd: number;
   hiddenExitHaircutUsd: number;

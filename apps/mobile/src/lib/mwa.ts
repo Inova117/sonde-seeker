@@ -132,16 +132,34 @@ export async function connectSolanaWallet(): Promise<ConnectedWallet> {
  */
 export async function signAndSendUnsignedTx(
   unsignedTxBase64: string,
-  wallet: ConnectedWallet
+  wallet: ConnectedWallet,
+  guard?: { expectedWalletPubkey: string; quoteExpiresAtIso: string }
 ): Promise<string> {
   const tx = VersionedTransaction.deserialize(base64ToBytes(unsignedTxBase64));
 
   if (wallet.provider === 'seeker-mwa') {
     const signature = await transact(async (mwaWallet) => {
-      await mwaWallet.authorize({
+      const auth = await mwaWallet.authorize({
         chain: 'solana:mainnet',
         identity: APP_IDENTITY,
       });
+      // Post-auth rechecks (parity with native Kotlin MwaWalletController):
+      if (guard && Date.now() >= Date.parse(guard.quoteExpiresAtIso)) {
+        throw new Error('Refused: Bound quote expired during MWA authorization (>25s). Re-run Step 1.');
+      }
+      const firstAccount = auth.accounts[0];
+      if (!firstAccount?.address) {
+        throw new Error('Refused: MWA authorization returned zero accounts.');
+      }
+      const authorizedPubkey = decodeMwaAddress(firstAccount.address);
+      const expectedPubkey = guard?.expectedWalletPubkey ?? wallet.publicKey;
+      const decodedBytes = new PublicKey(authorizedPubkey).toBytes();
+      if (decodedBytes.length !== 32 || authorizedPubkey !== expectedPubkey) {
+        throw new Error(
+          `Refused: MWA authorized account (${authorizedPubkey}) does not match preflighted wallet (${expectedPubkey}).`
+        );
+      }
+
       const sigs = await mwaWallet.signAndSendTransactions({
         transactions: [tx],
       });
@@ -150,6 +168,10 @@ export async function signAndSendUnsignedTx(
       return first;
     });
     return signature;
+  }
+
+  if (guard && Date.now() >= Date.parse(guard.quoteExpiresAtIso)) {
+    throw new Error('Refused: Bound quote expired before wallet signing (>25s). Re-run Step 1.');
   }
 
   const injected = getInjectedProvider();

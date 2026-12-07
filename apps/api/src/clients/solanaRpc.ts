@@ -277,6 +277,19 @@ export class SolanaRpcClient {
           }
         }
 
+        // Fail-closed on signing paths (`bypassCache: true`): NEVER fall back to jsonParsed!
+        // Require raw binary SPL/Token-2022 account bytes + live cluster epoch decoding.
+        if (options.bypassCache) {
+          return buildUnverifiedMintState({
+            slot,
+            rpcEndpointLabel: this.rpcLabel,
+            programId,
+            tokenStandard,
+            error:
+              'Signing custody requires raw binary SPL/Token-2022 mint bytes + live cluster epoch (jsonParsed fallback disabled).',
+          });
+        }
+
         const info = !Array.isArray(value.data) ? value.data?.parsed?.info : undefined;
         if (!info) {
           return buildUnverifiedMintState({

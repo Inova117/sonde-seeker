@@ -290,6 +290,13 @@ export class SwapGuardService {
       bound.buyQuote,
       params.userPublicKey
     );
+    if (built.quoteResponse.slippageBps !== bound.slippageBps) {
+      throw new SwapGuardError(
+        409,
+        'ROUTE_MISMATCH',
+        `Built swap slippageBps (${built.quoteResponse.slippageBps}) does not match bound quote (${bound.slippageBps}).`
+      );
+    }
     const txMessageHash = sha256Base64Bytes(built.swapTransaction);
 
     // Run live simulateTransaction on the EXACT serialized bytes & ORIGINAL blockhash for the connected wallet!
@@ -337,13 +344,22 @@ export class SwapGuardService {
       );
     }
 
+    // Compute Slippage-Protected Floor directly from outAmount & exact slippageBps sent to Jupiter /swap
+    const slippageProtectedFloorRaw =
+      /^\d+$/.test(bound.buyQuote.outAmount)
+        ? (
+            (BigInt(bound.buyQuote.outAmount) * BigInt(Math.max(0, 10_000 - bound.buyQuote.slippageBps))) /
+            10_000n
+          ).toString()
+        : bound.buyQuote.outAmount;
+
     const envelopeBase: Omit<SwapGuardEnvelope, 'envelopeHash'> = {
       envelopeId: crypto.randomUUID(),
       mint: params.outputMint,
       connectedWallet: params.userPublicKey,
       inputAmountLamports: bound.buyQuote.inAmount,
       expectedOutAmountRaw: bound.buyQuote.outAmount,
-      minOutputAmountRaw: bound.buyQuote.otherAmountThreshold,
+      minOutputAmountRaw: slippageProtectedFloorRaw,
       slippageBps: bound.buyQuote.slippageBps,
       routeFingerprint: bound.routeFingerprint,
       exitVerdict: bound.exitVerdict,

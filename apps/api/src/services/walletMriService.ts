@@ -86,20 +86,10 @@ export class WalletMriService {
         const realExitValueUsd =
           exitSolReturned !== null ? Number((exitSolReturned * solPriceUsd).toFixed(2)) : null;
 
-        // If CoinGecko had no spot price yet but Jupiter returned an exit quote, use real exit as implied paper
+        // Do NOT impute missing spot prices to $0 or fabricate paper value; leave priceUsd=null when unpriced
         const effectivePaperUsd =
-          paperValueUsd > 0
-            ? Number(paperValueUsd.toFixed(2))
-            : realExitValueUsd !== null
-              ? realExitValueUsd
-              : 0;
-
-        const effectivePriceUsd =
-          priceUsd !== null
-            ? priceUsd
-            : effectivePaperUsd > 0 && holding.uiAmount > 0
-              ? effectivePaperUsd / holding.uiAmount
-              : null;
+          priceUsd !== null && paperValueUsd > 0 ? Number(paperValueUsd.toFixed(2)) : 0;
+        const effectivePriceUsd = priceUsd;
 
         const mintAuthorityActive = mintState.verified ? mintState.mintAuthority !== null : null;
         const freezeAuthorityActive = mintState.verified ? mintState.freezeAuthority !== null : null;

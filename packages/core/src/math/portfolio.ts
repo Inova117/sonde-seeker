@@ -113,11 +113,23 @@ export function aggregateWalletPortfolioMri(
   let trappedToxicValueUsd = 0;
   let toxicPositionsCount = 0;
   let hazardPositionsCount = 0;
+  let unpricedCount = 0;
 
   for (const pos of input.positions) {
-    const paper = Number.isFinite(pos.paperValueUsd) && pos.paperValueUsd > 0 ? pos.paperValueUsd : 0;
+    const isUnpriced = pos.priceUsd === null && pos.paperValueUsd <= 0;
+    if (isUnpriced) {
+      unpricedCount += 1;
+    }
+
+    const paper =
+      !isUnpriced && Number.isFinite(pos.paperValueUsd) && pos.paperValueUsd > 0
+        ? pos.paperValueUsd
+        : 0;
     const exit =
-      pos.sellable && pos.realExitValueUsd !== null && Number.isFinite(pos.realExitValueUsd)
+      !isUnpriced &&
+      pos.sellable &&
+      pos.realExitValueUsd !== null &&
+      Number.isFinite(pos.realExitValueUsd)
         ? Math.max(0, pos.realExitValueUsd)
         : 0;
 
@@ -160,6 +172,9 @@ export function aggregateWalletPortfolioMri(
     nativeSolValueUsd,
     totalSplAccountCount: input.totalSplAccountCount,
     inspectedPositionCount: sortedPositions.length,
+    totalTokenAccounts: input.totalSplAccountCount,
+    scannedCount: sortedPositions.length,
+    unpricedCount,
     totalPaperValueUsd,
     totalRealExitValueUsd,
     hiddenExitHaircutUsd,
