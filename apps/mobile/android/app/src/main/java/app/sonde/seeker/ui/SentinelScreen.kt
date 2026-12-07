@@ -44,8 +44,11 @@ fun SentinelScreen(
     onRunBackgroundScan: () -> Unit,
     onTestNotification: () -> Unit,
     onOpenMint: (String) -> Unit,
+    onUpdatePositionSize: (WatchedMint, Double) -> Unit,
     onRemoveMint: (String) -> Unit
 ) {
+    val sizeSteps = listOf(0.5, 1.0, 2.0, 5.0, 10.0)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -73,7 +76,7 @@ fun SentinelScreen(
                 )
             }
             Text(
-                "Runs SentinelExitDepthWorker every 15 minutes even when SONDE is closed. Fires native Android alerts with deep-link PendingIntent when exit loss breaches your threshold or sell routes vanish.",
+                "Scans each watched token at YOUR configured position size every 15 minutes in the background, merges updates atomically, retries on upstream outages (Result.retry()), and fires deep-link Android notifications.",
                 color = SondeColors.TextMuted,
                 fontSize = 12.sp
             )
@@ -135,7 +138,7 @@ fun SentinelScreen(
                         )
                         .clickable { onOpenMint(item.mint) }
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -144,9 +147,9 @@ fun SentinelScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "${item.symbol} · Max Loss ${item.maxLossPct}%",
+                                "${item.symbol} · ${item.positionSizeSol} SOL · Max Loss ${item.maxLossPct}%",
                                 color = SondeColors.TextPrimary,
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -160,6 +163,33 @@ fun SentinelScreen(
                             Icon(Icons.Default.Delete, contentDescription = "Remove", tint = SondeColors.TextMuted, modifier = Modifier.size(18.dp))
                         }
                     }
+
+                    // Per-token position size selector (used directly by SentinelExitDepthWorker!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Size:", color = SondeColors.TextMuted, fontSize = 10.sp)
+                        sizeSteps.forEach { sz ->
+                            val selected = item.positionSizeSol == sz
+                            Text(
+                                "${sz}S",
+                                color = if (selected) Color.Black else SondeColors.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier
+                                    .background(
+                                        if (selected) SondeColors.Emerald else SondeColors.SurfaceElevated,
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .clickable { onUpdatePositionSize(item, sz) }
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
                     if (item.alertMessage.isNotBlank()) {
                         Text(
                             text = item.alertMessage,

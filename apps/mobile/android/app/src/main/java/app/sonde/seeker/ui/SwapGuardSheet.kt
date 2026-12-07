@@ -12,17 +12,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +45,7 @@ import app.sonde.seeker.data.SwapGuardEnvelopeModel
 import app.sonde.seeker.data.TokenMriReportModel
 import app.sonde.seeker.wallet.MwaWalletController
 import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,9 +65,24 @@ fun SwapGuardSheet(
     var envelope by remember { mutableStateOf<SwapGuardEnvelopeModel?>(null) }
     var signature by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Live 1-second expiry ticker whenever an envelope is prepared
+    LaunchedEffect(envelope?.quoteId) {
+        while (envelope != null) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
 
     val presets = listOf(0.25, 0.5, 1.0, 2.0, 5.0)
-    val hardBlocked = report.isUnsellableTrap || report.forensics.isNonTransferable || report.forensics.permanentDelegate != null
+    val hardBlocked = report.isUnsellableTrap ||
+        report.forensics.isNonTransferable ||
+        report.forensics.permanentDelegate != null ||
+        report.forensics.defaultAccountStateFrozen
+
+    val remainingSec = envelope?.let { ((it.quoteExpiresAtMs - nowMs) / 1000L).coerceAtLeast(0L) } ?: 0L
+    val isExpired = envelope != null && remainingSec <= 0L
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -70,17 +91,18 @@ fun SwapGuardSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Bound Safe-Exit Swap · ${report.symbol}",
+                text = "2-Step Bound Safe-Exit Swap · ${report.symbol}",
                 color = SondeColors.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Cryptographically binds quote, routeFingerprint, exact-byte simulateTransaction & txMessageHash before MWA 2.0 signing.",
+                text = "Step 1 verifies fresh binary custody, full-hop routeFingerprint & exact-byte simulateTransaction (err: null, original blockhash). Step 2 confirms & signs via MWA 2.0.",
                 color = SondeColors.TextMuted,
                 fontSize = 11.sp
             )
@@ -154,7 +176,7 @@ fun SwapGuardSheet(
                         .padding(12.dp)
                 ) {
                     Text(
-                        "403 GUARDRAIL_BLOCKED: Signing refused. Unsellable exit trap, NonTransferable mint, or PermanentDelegate detected.",
+                        "403 GUARDRAIL_BLOCKED: Signing refused. Unsellable exit trap, DefaultAccountState=Frozen, NonTransferable, or PermanentDelegate detected.",
                         color = SondeColors.Crimson,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -169,7 +191,10 @@ fun SwapGuardSheet(
                         scope.launch {
                             errorMsg = null
                             mwaController.connect(activityResultSender)
-                                .onSuccess { onWalletConnected(it) }
+                                .onSuccess {
+                                    onWalletConnected(it)
+                                    envelope = null
+                                }
                                 .onFailure { errorMsg = it.message }
                         }
                     },
@@ -192,7 +217,8 @@ fun SwapGuardSheet(
                 }
             }
 
-            if (!hardBlocked) {
+            // STEP 1: Prepare & Simulate (Never opens MWA directly!)
+            if (!hardBlocked && (envelope == null || isExpired)) {
                 Button(
                     enabled = !busy,
                     onClick = {
@@ -200,21 +226,15 @@ fun SwapGuardSheet(
                             busy = true
                             errorMsg = null
                             signature = null
-                            val signerPubkey = wallet?.publicKeyBase58 ?: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY"
                             val prepared = SondeRepository.prepareBoundGuardedSwap(
                                 mint = report.mint,
-                                connectedWallet = signerPubkey,
+                                connectedWallet = wallet?.publicKeyBase58,
                                 solSize = sizeSol,
-                                slippageBps = slippageBps,
-                                forensics = report.forensics
+                                slippageBps = slippageBps
                             )
                             prepared.onSuccess { env ->
                                 envelope = env
-                                if (wallet != null) {
-                                    mwaController.signAndSendGuardedSwap(activityResultSender, env)
-                                        .onSuccess { sig -> signature = sig }
-                                        .onFailure { err -> errorMsg = err.message }
-                                }
+                                nowMs = System.currentTimeMillis()
                             }.onFailure { err ->
                                 errorMsg = err.message
                             }
@@ -229,7 +249,11 @@ fun SwapGuardSheet(
                         CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
                         Text(
-                            text = if (wallet != null) "Verify & Sign $sizeSol SOL via ${wallet.walletLabel}" else "Build & Preflight Bound Swap ($sizeSol SOL)",
+                            text = if (wallet != null) {
+                                "Step 1: Prepare & Simulate Exact Tx ($sizeSol SOL)"
+                            } else {
+                                "Step 1: Preview Quote (Connect Wallet to Sign)"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -237,25 +261,118 @@ fun SwapGuardSheet(
                 }
             }
 
+            // Trader Consent Review Envelope Card
             envelope?.let { env ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SondeColors.SurfaceElevated, RoundedCornerShape(12.dp))
-                        .border(1.dp, SondeColors.Border, RoundedCornerShape(12.dp))
+                        .background(SondeColors.SurfaceElevated, RoundedCornerShape(14.dp))
+                        .border(
+                            1.dp,
+                            if (env.isPreviewOnly || !env.preflightVerified || isExpired) SondeColors.Amber else SondeColors.Emerald,
+                            RoundedCornerShape(14.dp)
+                        )
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        "SWAP GUARD ENVELOPE VERIFIED (${env.exitVerdict})",
-                        color = tierColor(env.exitVerdict),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    Text("Scope: ${env.simulationScope} (${env.preflightStatus})", color = SondeColors.TextPrimary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                    Text("Route SHA-256: ${env.routeFingerprint.take(18)}…", color = SondeColors.TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                    Text("TxBytes SHA-256: ${env.txMessageHash.take(18)}…", color = SondeColors.TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (env.isPreviewOnly) "UNVERIFIED_PREVIEW" else "CONSENT ENVELOPE · ${env.exitVerdict}",
+                            color = if (env.isPreviewOnly || !env.preflightVerified) SondeColors.Amber else tierColor(env.exitVerdict),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            text = if (isExpired) "EXPIRED" else "Expires in ${remainingSec}s",
+                            color = if (isExpired || remainingSec <= 5) SondeColors.Crimson else SondeColors.Emerald,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    ConsentRow("Wallet", shortAddress(env.connectedWallet, 6, 6))
+                    ConsentRow("Output Mint", shortAddress(env.mint, 6, 6))
+                    ConsentRow("Input Amount", "$sizeSol SOL (${env.inputAmountLamports} lamports)")
+                    ConsentRow("Min Received", "${env.minOutputAmountRaw} raw")
+                    ConsentRow("Round-Trip Loss", env.roundTripLossPct?.let { "-${"%.2f".format(it)}%" } ?: "—")
+                    ConsentRow("Simulation", "${env.preflightStatus} (orig blockhash)")
+                    ConsentRow("Route SHA-256", "${env.routeFingerprint.take(18)}…")
+                    ConsentRow("TxDigest SHA-256", "${env.txMessageHash.take(18)}…")
+
+                    if (env.routeHops.isNotEmpty()) {
+                        Text(
+                            "Route Hops: ${env.routeHops.joinToString(" → ")}",
+                            color = SondeColors.TextMuted,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                    if (env.isPreviewOnly) {
+                        Text(
+                            "Preview only (unconnected wallet). Connect your MWA 2.0 wallet and run Step 1 to obtain an err: null simulation before signing.",
+                            color = SondeColors.Amber,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                // STEP 2: Explicit Trader Confirmation & MWA Sign (strictly disabled for UNVERIFIED_PREVIEW or expired!)
+                if (!hardBlocked && !isExpired && signature == null) {
+                    val canSign = wallet != null && !env.isPreviewOnly && env.preflightVerified && env.exitVerdict != "BLOCK"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { envelope = null },
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, SondeColors.Border)
+                        ) {
+                            Text("Re-Quote", color = SondeColors.TextPrimary, fontSize = 12.sp)
+                        }
+                        Button(
+                            enabled = !busy && canSign,
+                            onClick = {
+                                val activeWallet = wallet ?: return@Button
+                                scope.launch {
+                                    busy = true
+                                    errorMsg = null
+                                    mwaController.signAndSendGuardedSwap(
+                                        sender = activityResultSender,
+                                        activeWallet = activeWallet,
+                                        envelope = env
+                                    ).onSuccess { sig ->
+                                        signature = sig
+                                    }.onFailure { err ->
+                                        errorMsg = err.message
+                                    }
+                                    busy = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = SondeColors.Emerald, contentColor = Color.Black),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (busy) {
+                                CircularProgressIndicator(color = Color.Black, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(
+                                    text = if (canSign) {
+                                        "Step 2: Confirm & Sign via ${wallet?.walletLabel}"
+                                    } else {
+                                        "Connect Wallet & Verify (err: null) to Sign"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -284,5 +401,16 @@ fun SwapGuardSheet(
             AttributionFooter()
             Spacer(Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun ConsentRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = SondeColors.TextMuted, fontSize = 10.sp)
+        Text(value, color = SondeColors.TextPrimary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
     }
 }

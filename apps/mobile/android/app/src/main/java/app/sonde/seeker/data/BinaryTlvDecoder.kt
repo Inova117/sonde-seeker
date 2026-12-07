@@ -13,8 +13,10 @@ object BinaryTlvDecoder {
     private const val TLV_START_OFFSET = 166
     private const val ACCOUNT_TYPE_MINT = 1
 
+    // Official SPL Token-2022 ExtensionType discriminators (spl-token-2022/src/extension/mod.rs)
     private const val EXT_TRANSFER_FEE_CONFIG = 1
-    private const val EXT_DEFAULT_ACCOUNT_STATE = 6
+    private const val EXT_MINT_CLOSE_AUTHORITY = 3
+    private const val EXT_DEFAULT_ACCOUNT_STATE = 5
     private const val EXT_NON_TRANSFERABLE = 9
     private const val EXT_PERMANENT_DELEGATE = 12
     private const val EXT_TRANSFER_HOOK = 14
@@ -80,6 +82,7 @@ object BinaryTlvDecoder {
                 permanentDelegate = null,
                 transferHookProgramId = null,
                 transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
                 activeTransferFeeEpoch = null,
                 newerTransferFeeEpoch = null,
                 clusterEpochUsed = currentEpoch,
@@ -104,6 +107,7 @@ object BinaryTlvDecoder {
                 permanentDelegate = null,
                 transferHookProgramId = null,
                 transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
                 activeTransferFeeEpoch = null,
                 newerTransferFeeEpoch = null,
                 clusterEpochUsed = currentEpoch,
@@ -116,9 +120,34 @@ object BinaryTlvDecoder {
             )
         }
 
-        val mintAuthority = if (readU32Le(rawBytes, 0) == 1L) readPubkey(rawBytes, 4) else null
+        val mintAuthOpt = readU32Le(rawBytes, 0)
+        val freezeAuthOpt = readU32Le(rawBytes, 46)
+        if ((mintAuthOpt != 0L && mintAuthOpt != 1L) || (freezeAuthOpt != 0L && freezeAuthOpt != 1L)) {
+            return Token2022TlvInfo(
+                ownerProgramId = ownerProgramId,
+                tokenStandard = tokenStandard,
+                decimals = 0,
+                mintAuthority = null,
+                freezeAuthority = null,
+                permanentDelegate = null,
+                transferHookProgramId = null,
+                transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
+                activeTransferFeeEpoch = null,
+                newerTransferFeeEpoch = null,
+                clusterEpochUsed = currentEpoch,
+                isNonTransferable = false,
+                defaultAccountStateFrozen = false,
+                tlvVerified = false,
+                tlvTruncated = true,
+                extensionNames = emptyList(),
+                warnings = listOf("Invalid COption tag in SPL Mint binary layout.")
+            )
+        }
+
+        val mintAuthority = if (mintAuthOpt == 1L) readPubkey(rawBytes, 4) else null
         val decimals = rawBytes[44].toInt() and 0xFF
-        val freezeAuthority = if (readU32Le(rawBytes, 46) == 1L) readPubkey(rawBytes, 50) else null
+        val freezeAuthority = if (freezeAuthOpt == 1L) readPubkey(rawBytes, 50) else null
 
         if (mintAuthority != null) {
             warnings.add("Active Mint Authority can inflate supply.")
@@ -127,7 +156,8 @@ object BinaryTlvDecoder {
             warnings.add("Active Freeze Authority can freeze token accounts.")
         }
 
-        if (tokenStandard == "spl-legacy" || rawBytes.size <= ACCOUNT_TYPE_OFFSET) {
+        // Plain 82-byte mint (either classic SPL or extension-free Token-2022)
+        if (rawBytes.size == 82) {
             return Token2022TlvInfo(
                 ownerProgramId = ownerProgramId,
                 tokenStandard = tokenStandard,
@@ -137,6 +167,7 @@ object BinaryTlvDecoder {
                 permanentDelegate = null,
                 transferHookProgramId = null,
                 transferFeeBps = 0,
+                transferFeeStatus = "NONE",
                 activeTransferFeeEpoch = null,
                 newerTransferFeeEpoch = null,
                 clusterEpochUsed = currentEpoch,
@@ -144,6 +175,56 @@ object BinaryTlvDecoder {
                 defaultAccountStateFrozen = false,
                 tlvVerified = true,
                 tlvTruncated = false,
+                extensionNames = emptyList(),
+                warnings = warnings
+            )
+        }
+
+        // Fail-closed: reject malformed 83..165 byte mint buffers (NEVER mark verified: true!)
+        if (rawBytes.size < TLV_START_OFFSET) {
+            warnings.add("Malformed mint layout (${rawBytes.size} bytes in 83..165 range); cannot verify extensions.")
+            return Token2022TlvInfo(
+                ownerProgramId = ownerProgramId,
+                tokenStandard = tokenStandard,
+                decimals = decimals,
+                mintAuthority = mintAuthority,
+                freezeAuthority = freezeAuthority,
+                permanentDelegate = null,
+                transferHookProgramId = null,
+                transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
+                activeTransferFeeEpoch = null,
+                newerTransferFeeEpoch = null,
+                clusterEpochUsed = currentEpoch,
+                isNonTransferable = false,
+                defaultAccountStateFrozen = false,
+                tlvVerified = false,
+                tlvTruncated = true,
+                extensionNames = emptyList(),
+                warnings = warnings
+            )
+        }
+
+        // Legacy SPL mint should never carry Token-2022 TLV payload beyond 82 bytes
+        if (tokenStandard == "spl-legacy") {
+            warnings.add("Unexpected trailing bytes on spl-legacy mint (${rawBytes.size} bytes).")
+            return Token2022TlvInfo(
+                ownerProgramId = ownerProgramId,
+                tokenStandard = tokenStandard,
+                decimals = decimals,
+                mintAuthority = mintAuthority,
+                freezeAuthority = freezeAuthority,
+                permanentDelegate = null,
+                transferHookProgramId = null,
+                transferFeeBps = 0,
+                transferFeeStatus = "NONE",
+                activeTransferFeeEpoch = null,
+                newerTransferFeeEpoch = null,
+                clusterEpochUsed = currentEpoch,
+                isNonTransferable = false,
+                defaultAccountStateFrozen = false,
+                tlvVerified = false,
+                tlvTruncated = true,
                 extensionNames = emptyList(),
                 warnings = warnings
             )
@@ -161,6 +242,7 @@ object BinaryTlvDecoder {
                 permanentDelegate = null,
                 transferHookProgramId = null,
                 transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
                 activeTransferFeeEpoch = null,
                 newerTransferFeeEpoch = null,
                 clusterEpochUsed = currentEpoch,
@@ -176,11 +258,13 @@ object BinaryTlvDecoder {
         var permanentDelegate: String? = null
         var transferHookProgramId: String? = null
         var transferFeeBps = 0
+        var transferFeeStatus = "NONE"
         var activeTransferFeeEpoch: Long? = null
         var newerTransferFeeEpoch: Long? = null
         var isNonTransferable = false
         var defaultAccountStateFrozen = false
         var tlvTruncated = false
+        var feeEpochUnknown = false
         val extensionNames = mutableListOf<String>()
 
         var offset = TLV_START_OFFSET
@@ -224,25 +308,50 @@ object BinaryTlvDecoder {
                         val newerBps = readU16Le(rawBytes, offset + 106)
                         newerTransferFeeEpoch = newerEpoch
 
-                        val useNewer = currentEpoch != null && currentEpoch >= newerEpoch
-                        transferFeeBps = if (useNewer) newerBps else olderBps
-                        activeTransferFeeEpoch = if (useNewer) newerEpoch else olderEpoch
-
-                        if (transferFeeBps > 0) {
-                            val pct = "%.2f".format(transferFeeBps / 100.0)
-                            warnings.add("Active Token-2022 TransferFee: $transferFeeBps bps ($pct%) at epoch ${currentEpoch ?: "unknown"}.")
+                        if (currentEpoch == null) {
+                            // Fail-closed: NEVER silently treat olderTransferFee as active when cluster epoch is unknown!
+                            if (olderBps == newerBps && newerEpoch == 0L) {
+                                transferFeeStatus = "VERIFIED"
+                                transferFeeBps = newerBps
+                                activeTransferFeeEpoch = 0L
+                            } else {
+                                transferFeeStatus = "UNAVAILABLE"
+                                feeEpochUnknown = true
+                                transferFeeBps = maxOf(olderBps, newerBps)
+                                activeTransferFeeEpoch = null
+                                warnings.add("Cluster epoch unavailable; cannot determine active Token-2022 TransferFee schedule (older=$olderBps bps, newer=$newerBps bps @ epoch $newerEpoch).")
+                            }
+                        } else {
+                            val useNewer = currentEpoch >= newerEpoch
+                            transferFeeStatus = "VERIFIED"
+                            transferFeeBps = if (useNewer) newerBps else olderBps
+                            activeTransferFeeEpoch = if (useNewer) newerEpoch else olderEpoch
+                            if (transferFeeBps > 0) {
+                                val pct = "%.2f".format(transferFeeBps / 100.0)
+                                warnings.add("Active Token-2022 TransferFee: $transferFeeBps bps ($pct%) at epoch $currentEpoch.")
+                            }
                         }
                     } else {
                         tlvTruncated = true
+                        transferFeeStatus = "UNAVAILABLE"
                         warnings.add("Malformed TransferFeeConfig extension ($extLen bytes < 108).")
                     }
                 }
 
+                EXT_MINT_CLOSE_AUTHORITY -> {
+                    extensionNames.add("MintCloseAuthority")
+                }
+
                 EXT_DEFAULT_ACCOUNT_STATE -> {
                     extensionNames.add("DefaultAccountState")
-                    if (extLen >= 1 && (rawBytes[offset].toInt() and 0xFF) == 2) {
-                        defaultAccountStateFrozen = true
-                        warnings.add("DefaultAccountState is FROZEN; new wallets cannot transfer.")
+                    if (extLen >= 1) {
+                        if ((rawBytes[offset].toInt() and 0xFF) == 2) {
+                            defaultAccountStateFrozen = true
+                            warnings.add("DefaultAccountState is FROZEN; new wallets cannot transfer.")
+                        }
+                    } else {
+                        tlvTruncated = true
+                        warnings.add("Truncated DefaultAccountState extension.")
                     }
                 }
 
@@ -272,6 +381,9 @@ object BinaryTlvDecoder {
                         if (transferHookProgramId != null) {
                             warnings.add("Custom TransferHook program executes on every transfer.")
                         }
+                    } else {
+                        tlvTruncated = true
+                        warnings.add("Truncated TransferHook extension.")
                     }
                 }
 
@@ -292,12 +404,13 @@ object BinaryTlvDecoder {
             permanentDelegate = permanentDelegate,
             transferHookProgramId = transferHookProgramId,
             transferFeeBps = transferFeeBps,
+            transferFeeStatus = transferFeeStatus,
             activeTransferFeeEpoch = activeTransferFeeEpoch,
             newerTransferFeeEpoch = newerTransferFeeEpoch,
             clusterEpochUsed = currentEpoch,
             isNonTransferable = isNonTransferable,
             defaultAccountStateFrozen = defaultAccountStateFrozen,
-            tlvVerified = !tlvTruncated,
+            tlvVerified = !tlvTruncated && !feeEpochUnknown,
             tlvTruncated = tlvTruncated,
             extensionNames = extensionNames,
             warnings = warnings

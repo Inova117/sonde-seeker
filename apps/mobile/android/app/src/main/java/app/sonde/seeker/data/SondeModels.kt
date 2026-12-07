@@ -29,6 +29,12 @@ val FEATURED_MAINNET_PROBES = listOf(
         label = "BERN",
         subtitle = "Token-2022 · 5% TransferFee",
         mint = "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo"
+    ),
+    FeaturedProbe(
+        label = "Toly.sol",
+        subtitle = "Wallet Real-Exit Haircut MRI",
+        mint = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY",
+        isWallet = true
     )
 )
 
@@ -41,6 +47,7 @@ data class Token2022TlvInfo(
     val permanentDelegate: String?,
     val transferHookProgramId: String?,
     val transferFeeBps: Int,
+    val transferFeeStatus: String = "NONE",
     val activeTransferFeeEpoch: Long?,
     val newerTransferFeeEpoch: Long?,
     val clusterEpochUsed: Long?,
@@ -95,8 +102,11 @@ data class SwapGuardEnvelopeModel(
     val mint: String,
     val connectedWallet: String,
     val inputAmountLamports: Long,
+    val expectedOutAmountRaw: String,
     val minOutputAmountRaw: String,
+    val slippageBps: Int,
     val routeFingerprint: String,
+    val routeHops: List<String>,
     val quoteExpiresAtMs: Long,
     val exitVerdict: String,
     val txMessageHash: String,
@@ -104,6 +114,9 @@ data class SwapGuardEnvelopeModel(
     val simulationScope: String,
     val isFullSwapSimulation: Boolean,
     val preflightStatus: String,
+    val preflightVerified: Boolean,
+    val preflightError: String?,
+    val isPreviewOnly: Boolean,
     val roundTripLossPct: Double?,
     val routeLabels: List<String>,
     val reasons: List<String>
@@ -120,10 +133,38 @@ data class RadarPoolItem(
     val priceChange24hPct: Double?
 )
 
+data class WalletPositionItem(
+    val mint: String,
+    val symbol: String,
+    val tokenStandard: String,
+    val uiAmount: Double,
+    val paperValueUsd: Double,
+    val realExitValueUsd: Double,
+    val haircutPct: Double,
+    val status: String
+)
+
+data class WalletMriReportModel(
+    val walletAddress: String,
+    val solanaSlot: Long?,
+    val nativeSolBalance: Double,
+    val nativeSolValueUsd: Double,
+    val totalPaperValueUsd: Double,
+    val totalRealExitValueUsd: Double,
+    val portfolioHaircutPct: Double,
+    val hiddenExitHaircutUsd: Double,
+    val healthScore: Int,
+    val toxicCount: Int,
+    val illiquidCount: Int,
+    val dataSource: String,
+    val positions: List<WalletPositionItem>
+)
+
 @Serializable
 data class WatchedMint(
     val mint: String,
     val symbol: String,
+    val positionSizeSol: Double = 1.0,
     val maxLossPct: Double = 8.0,
     val lastLossPct: Double? = null,
     val lastCheckedAtMs: Long = 0L,

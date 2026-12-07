@@ -61,22 +61,43 @@ class MwaWalletController {
 
     suspend fun signAndSendGuardedSwap(
         sender: ActivityResultSender,
+        activeWallet: ConnectedWalletState,
         envelope: SwapGuardEnvelopeModel
     ): Result<String> {
-        // Hard client-side cryptographic checks before handing bytes to MWA
+        // Hard client-side fail-closed checks right before invoking MWA
+        if (envelope.isPreviewOnly) {
+            return Result.failure(IllegalStateException("Refused: UNVERIFIED_PREVIEW cannot be signed via MWA."))
+        }
+        if (!envelope.preflightVerified) {
+            return Result.failure(
+                IllegalStateException(
+                    "Refused: Exact-byte simulation did not pass with err: null (${envelope.preflightError ?: envelope.preflightStatus})."
+                )
+            )
+        }
         if (envelope.exitVerdict == "BLOCK") {
             return Result.failure(IllegalStateException("Refused: SwapGuardEnvelope verdict is BLOCK."))
         }
-        if (System.currentTimeMillis() > envelope.quoteExpiresAtMs) {
-            return Result.failure(IllegalStateException("Refused: Bound quote expired (>25s). Refresh quote."))
+        if (envelope.connectedWallet != activeWallet.publicKeyBase58) {
+            return Result.failure(IllegalStateException("Refused: Active MWA wallet changed since Step 1 preparation."))
         }
+        if (System.currentTimeMillis() > envelope.quoteExpiresAtMs) {
+            return Result.failure(IllegalStateException("Refused: Bound quote expired (>25s). Re-run Step 1."))
+        }
+
         val txBytes = Base64.decode(envelope.unsignedTxBase64, Base64.DEFAULT)
         val computedHash = SondeRepository.sha256Hex(txBytes)
         if (computedHash != envelope.txMessageHash) {
             return Result.failure(IllegalStateException("Refused: txMessageHash mismatch against preflighted bytes."))
         }
 
-        return when (val result = walletAdapter.transact(sender) {
+        return when (val result = walletAdapter.transact(sender) { authResult ->
+            val currentPubkey = authResult.accounts.firstOrNull()?.publicKey?.let {
+                BinaryTlvDecoder.encodeBase58(it)
+            }
+            if (currentPubkey != null && currentPubkey != envelope.connectedWallet) {
+                throw IllegalStateException("MWA authorized account ($currentPubkey) does not match preflighted wallet (${envelope.connectedWallet}).")
+            }
             signAndSendTransactions(arrayOf(txBytes))
         }) {
             is TransactionResult.Success -> {

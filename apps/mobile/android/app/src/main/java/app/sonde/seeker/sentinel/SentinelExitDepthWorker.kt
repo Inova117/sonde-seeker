@@ -31,44 +31,80 @@ object SentinelWatchlistStore {
     private const val PREFS_NAME = "sonde_sentinel_prefs"
     private const val KEY_WATCHLIST = "watched_mints_json"
     private val json = Json { ignoreUnknownKeys = true }
+    private val storeLock = Any()
 
     private val defaultWatchlist = listOf(
         WatchedMint(
             mint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
             symbol = "JUP",
+            positionSizeSol = 2.0,
             maxLossPct = 5.0
         ),
         WatchedMint(
             mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
             symbol = "PYUSD",
+            positionSizeSol = 5.0,
             maxLossPct = 5.0
         )
     )
 
-    fun load(context: Context): List<WatchedMint> {
+    fun load(context: Context): List<WatchedMint> = synchronized(storeLock) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_WATCHLIST, null) ?: return defaultWatchlist
-        return runCatching { json.decodeFromString<List<WatchedMint>>(raw) }.getOrElse { defaultWatchlist }
+        val raw = prefs.getString(KEY_WATCHLIST, null) ?: return@synchronized defaultWatchlist
+        runCatching { json.decodeFromString<List<WatchedMint>>(raw) }.getOrElse { defaultWatchlist }
     }
 
-    fun save(context: Context, list: List<WatchedMint>) {
+    private fun saveLocked(context: Context, list: List<WatchedMint>) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_WATCHLIST, json.encodeToString(list)).apply()
+        prefs.edit().putString(KEY_WATCHLIST, json.encodeToString(list)).commit()
     }
 
-    fun addOrUpdate(context: Context, mint: String, symbol: String, maxLossPct: Double): List<WatchedMint> {
+    fun addOrUpdate(
+        context: Context,
+        mint: String,
+        symbol: String,
+        maxLossPct: Double,
+        positionSizeSol: Double = 1.0
+    ): List<WatchedMint> = synchronized(storeLock) {
         val current = load(context).toMutableList()
         val idx = current.indexOfFirst { it.mint == mint }
-        val entry = WatchedMint(mint = mint, symbol = symbol, maxLossPct = maxLossPct)
+        val existing = if (idx >= 0) current[idx] else null
+        val entry = WatchedMint(
+            mint = mint,
+            symbol = symbol,
+            positionSizeSol = positionSizeSol.coerceAtLeast(0.05),
+            maxLossPct = maxLossPct,
+            lastLossPct = existing?.lastLossPct,
+            lastCheckedAtMs = existing?.lastCheckedAtMs ?: 0L,
+            alertTriggered = existing?.alertTriggered ?: false,
+            alertMessage = existing?.alertMessage.orEmpty()
+        )
         if (idx >= 0) current[idx] = entry else current.add(0, entry)
-        save(context, current)
-        return current
+        saveLocked(context, current)
+        current
     }
 
-    fun remove(context: Context, mint: String): List<WatchedMint> {
+    fun remove(context: Context, mint: String): List<WatchedMint> = synchronized(storeLock) {
         val updated = load(context).filterNot { it.mint == mint }
-        save(context, updated)
-        return updated
+        saveLocked(context, updated)
+        updated
+    }
+
+    /**
+     * Atomically merges one mint's scan telemetry into the LATEST persisted watchlist
+     * so concurrent user edits (adds, removes, size/threshold changes) are never clobbered.
+     */
+    fun mergeScanOutcome(
+        context: Context,
+        mint: String,
+        transform: (WatchedMint) -> WatchedMint
+    ): List<WatchedMint> = synchronized(storeLock) {
+        val current = load(context)
+        val updated = current.map { item ->
+            if (item.mint == mint) transform(item) else item
+        }
+        saveLocked(context, updated)
+        updated
     }
 }
 
@@ -79,22 +115,41 @@ class SentinelExitDepthWorker(
 
     override suspend fun doWork(): Result {
         ensureNotificationChannel(applicationContext)
-        val watchlist = SentinelWatchlistStore.load(applicationContext)
-        if (watchlist.isEmpty()) return Result.success()
+        val snapshot = SentinelWatchlistStore.load(applicationContext)
+        if (snapshot.isEmpty()) return Result.success()
 
-        val updated = mutableListOf<WatchedMint>()
-        for (item in watchlist) {
-            val probe = SondeRepository.probeJupiterRoundTrip(item.mint, 1.0, 150)
+        var upstreamFailureCount = 0
+
+        for (item in snapshot) {
+            // Probe at the user's configured position size (never hardcoded 1 SOL!)
+            val probeSizeSol = item.positionSizeSol.coerceAtLeast(0.05)
+            val probe = SondeRepository.probeJupiterRoundTrip(item.mint, probeSizeSol, 150)
             val now = System.currentTimeMillis()
+
+            if (probe.errorKind == "upstream_error") {
+                upstreamFailureCount++
+                // Preserve last verified loss & alert state during upstream outages
+                SentinelWatchlistStore.mergeScanOutcome(applicationContext, item.mint) { latest ->
+                    latest.copy(
+                        lastCheckedAtMs = now,
+                        alertMessage = if (latest.alertMessage.isNotBlank()) {
+                            "${latest.alertMessage} (upstream retry scheduled)"
+                        } else {
+                            "Upstream quote unavailable; preserving last verified state & retrying."
+                        }
+                    )
+                }
+                continue
+            }
+
             val breached = probe.sellBlocked ||
                 (probe.roundTripLossPct != null && probe.roundTripLossPct > item.maxLossPct)
 
             val alertMsg = when {
-                probe.sellBlocked -> "CRITICAL: Sell route disappeared (no_route trap) on Jupiter."
+                probe.sellBlocked -> "CRITICAL (${probeSizeSol} SOL): Sell route disappeared (no_route trap) on Jupiter."
                 probe.roundTripLossPct != null && probe.roundTripLossPct > item.maxLossPct ->
-                    "EXIT CLIFF: 1 SOL round-trip loss reached ${"%.2f".format(probe.roundTripLossPct)}% (> ${item.maxLossPct}%)."
-                probe.errorKind == "upstream_error" -> "Upstream quote timeout (will retry)."
-                else -> "Exit depth healthy (${probe.roundTripLossPct?.let { "%.2f%%".format(it) } ?: "—"})."
+                    "EXIT CLIFF (${probeSizeSol} SOL): Round-trip loss reached ${"%.2f".format(probe.roundTripLossPct)}% (> ${item.maxLossPct}%)."
+                else -> "Exit depth healthy at ${probeSizeSol} SOL (${probe.roundTripLossPct?.let { "%.2f%%".format(it) } ?: "—"})."
             }
 
             if (breached) {
@@ -106,18 +161,18 @@ class SentinelExitDepthWorker(
                 )
             }
 
-            updated.add(
-                item.copy(
+            // Atomic merge preserves any user changes made while this network probe was in flight
+            SentinelWatchlistStore.mergeScanOutcome(applicationContext, item.mint) { latest ->
+                latest.copy(
                     lastLossPct = probe.roundTripLossPct,
                     lastCheckedAtMs = now,
                     alertTriggered = breached,
                     alertMessage = alertMsg
                 )
-            )
+            }
         }
 
-        SentinelWatchlistStore.save(applicationContext, updated)
-        return Result.success()
+        return if (upstreamFailureCount > 0) Result.retry() else Result.success()
     }
 
     companion object {

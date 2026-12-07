@@ -8,7 +8,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +37,13 @@ object SondeRepository {
     private const val LAMPORTS_PER_SOL = 1_000_000_000L
     private const val QUOTE_TTL_MS = 25_000L
 
+    private val NO_ROUTE_ERROR_CODES = setOf(
+        "COULD_NOT_FIND_ANY_ROUTE",
+        "TOKEN_NOT_TRADABLE",
+        "NO_ROUTES_FOUND",
+        "ROUTE_PLAN_DOES_NOT_CONSUME_ALL_THE_AMOUNT"
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -63,19 +69,69 @@ object SondeRepository {
         return sha256Hex(raw)
     }
 
-    fun computeRouteFingerprint(
-        mint: String,
-        inputLamports: Long,
-        outAmountRaw: String,
-        slippageBps: Int,
-        venues: List<String>
-    ): String {
-        val payload = "$mint|$inputLamports|$outAmountRaw|$slippageBps|${venues.joinToString(",")}"
-        return sha256Hex(payload.toByteArray(Charsets.UTF_8))
+    /**
+     * Canonical SHA-256 routeFingerprint binding EXACT quote parameters AND every hop
+     * (ammKey, label, inputMint, outputMint, inAmount, outAmount, percent) plus minOut & slippageBps.
+     */
+    fun computeRouteFingerprint(quoteJson: JsonObject): String {
+        val inputMint = quoteJson["inputMint"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val outputMint = quoteJson["outputMint"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val inAmount = quoteJson["inAmount"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val outAmount = quoteJson["outAmount"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val otherAmountThreshold = quoteJson["otherAmountThreshold"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val slippageBps = quoteJson["slippageBps"]?.jsonPrimitive?.intOrNull ?: 0
+
+        val hopsCanonical = quoteJson["routePlan"]?.jsonArray?.joinToString(";") { step ->
+            val obj = step.jsonObject
+            val info = obj["swapInfo"]?.jsonObject
+            val ammKey = info?.get("ammKey")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val label = info?.get("label")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hopInMint = info?.get("inputMint")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hopOutMint = info?.get("outputMint")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hopInAmt = info?.get("inAmount")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hopOutAmt = info?.get("outAmount")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val pct = obj["percent"]?.jsonPrimitive?.intOrNull ?: 100
+            "$ammKey|$label|$hopInMint->$hopOutMint|$hopInAmt->$hopOutAmt|$pct"
+        }.orEmpty()
+
+        val canonical = "$inputMint|$outputMint|$inAmount|$outAmount|$otherAmountThreshold|$slippageBps|$hopsCanonical"
+        return sha256Hex(canonical.toByteArray(Charsets.UTF_8))
+    }
+
+    fun extractReadableRouteHops(quoteJson: JsonObject): List<String> {
+        return quoteJson["routePlan"]?.jsonArray?.mapNotNull { step ->
+            val info = step.jsonObject["swapInfo"]?.jsonObject ?: return@mapNotNull null
+            val label = info["label"]?.jsonPrimitive?.contentOrNull ?: "AMM"
+            val amm = info["ammKey"]?.jsonPrimitive?.contentOrNull?.take(6).orEmpty()
+            val inM = info["inputMint"]?.jsonPrimitive?.contentOrNull?.take(4).orEmpty()
+            val outM = info["outputMint"]?.jsonPrimitive?.contentOrNull?.take(4).orEmpty()
+            "$label ($amm): $inM…→$outM…"
+        } ?: emptyList()
+    }
+
+    /**
+     * Classifies Jupiter HTTP error responses strictly from Jupiter's JSON error body.
+     * NEVER treats generic HTTP 400/404/5xx upstream failures as `no_route` / honeypot!
+     */
+    fun classifyJupiterError(httpCode: Int, responseBody: String): String {
+        if (httpCode == 429 || httpCode >= 500) return "upstream_error"
+        val parsed = runCatching { json.parseToJsonElement(responseBody).jsonObject }.getOrNull()
+            ?: return "upstream_error"
+        val errorCode = parsed["errorCode"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty()
+        val errorText = parsed["error"]?.jsonPrimitive?.contentOrNull?.uppercase().orEmpty()
+        if (errorCode in NO_ROUTE_ERROR_CODES) return "no_route"
+        if (
+            errorText.contains("COULD_NOT_FIND_ANY_ROUTE") ||
+            errorText.contains("COULD NOT FIND ANY ROUTE") ||
+            errorText.contains("TOKEN IS NOT TRADABLE") ||
+            errorText.contains("NO ROUTES FOUND")
+        ) {
+            return "no_route"
+        }
+        return "upstream_error"
     }
 
     suspend fun fetchRadarPools(): Pair<List<RadarPoolItem>, String> = withContext(Dispatchers.IO) {
-        // 1. Try configured SONDE backend first
         val apiBase = BuildConfig.SONDE_API_BASE.trimEnd('/')
         if (apiBase.startsWith("https://")) {
             val fromBackend = runCatching { fetchRadarFromBackend(apiBase) }.getOrNull()
@@ -83,8 +139,6 @@ object SondeRepository {
                 return@withContext fromBackend to "SONDE API ($apiBase)"
             }
         }
-
-        // 2. Direct on-device CoinGecko Onchain API fallback
         val direct = runCatching { fetchRadarFromCoinGeckoOnchain() }.getOrElse { emptyList() }
         direct to "Direct On-Device · CoinGecko Onchain API"
     }
@@ -177,7 +231,7 @@ object SondeRepository {
             val tiers = rtObj["points"]?.jsonArray?.map { el ->
                 val p = el.jsonObject
                 RoundTripTier(
-                    solSize = p["solSize"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    solSize = p["sizeSol"]?.jsonPrimitive?.doubleOrNull ?: p["solSize"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                     buyPriceImpactPct = p["buyPriceImpactPct"]?.jsonPrimitive?.doubleOrNull,
                     roundTripLossPct = p["roundTripLossPct"]?.jsonPrimitive?.doubleOrNull,
                     solReturned = p["solReturned"]?.jsonPrimitive?.doubleOrNull,
@@ -187,6 +241,7 @@ object SondeRepository {
                 )
             } ?: emptyList()
 
+            val feeBps = forensicsObj["transferFeeBps"]?.jsonPrimitive?.intOrNull ?: 0
             val forensics = Token2022TlvInfo(
                 ownerProgramId = forensicsObj["programOwner"]?.jsonPrimitive?.contentOrNull ?: BinaryTlvDecoder.SPL_TOKEN_PROGRAM_ID,
                 tokenStandard = forensicsObj["tokenStandard"]?.jsonPrimitive?.contentOrNull ?: "spl-legacy",
@@ -195,13 +250,14 @@ object SondeRepository {
                 freezeAuthority = forensicsObj["freezeAuthority"]?.jsonPrimitive?.contentOrNull,
                 permanentDelegate = forensicsObj["permanentDelegate"]?.jsonPrimitive?.contentOrNull,
                 transferHookProgramId = forensicsObj["transferHookProgramId"]?.jsonPrimitive?.contentOrNull,
-                transferFeeBps = forensicsObj["transferFeeBps"]?.jsonPrimitive?.intOrNull ?: 0,
+                transferFeeBps = feeBps,
+                transferFeeStatus = if (feeBps > 0) "VERIFIED" else "NONE",
                 activeTransferFeeEpoch = forensicsObj["activeTransferFeeEpoch"]?.jsonPrimitive?.longOrNull,
                 newerTransferFeeEpoch = forensicsObj["newerTransferFeeEpoch"]?.jsonPrimitive?.longOrNull,
                 clusterEpochUsed = forensicsObj["clusterEpochUsed"]?.jsonPrimitive?.longOrNull,
                 isNonTransferable = forensicsObj["isNonTransferable"]?.jsonPrimitive?.contentOrNull == "true",
                 defaultAccountStateFrozen = forensicsObj["defaultAccountStateFrozen"]?.jsonPrimitive?.contentOrNull == "true",
-                tlvVerified = forensicsObj["verified"]?.jsonPrimitive?.contentOrNull == "true",
+                tlvVerified = forensicsObj["tlvVerified"]?.jsonPrimitive?.contentOrNull == "true" || forensicsObj["rpcVerified"]?.jsonPrimitive?.contentOrNull == "true",
                 tlvTruncated = forensicsObj["tlvTruncated"]?.jsonPrimitive?.contentOrNull == "true",
                 extensionNames = forensicsObj["extensions"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList(),
                 warnings = forensicsObj["warnings"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
@@ -211,21 +267,23 @@ object SondeRepository {
                 status = preflightObj?.get("status")?.jsonPrimitive?.contentOrNull ?: "unavailable",
                 simulationScope = preflightObj?.get("simulationScope")?.jsonPrimitive?.contentOrNull ?: "unavailable",
                 isFullSwapSimulation = preflightObj?.get("isFullSwapSimulation")?.jsonPrimitive?.contentOrNull == "true",
-                computeUnitsConsumed = preflightObj?.get("computeUnitsConsumed")?.jsonPrimitive?.longOrNull,
-                errorMessage = preflightObj?.get("errorMessage")?.jsonPrimitive?.contentOrNull
+                computeUnitsConsumed = preflightObj?.get("unitsConsumed")?.jsonPrimitive?.longOrNull,
+                errorMessage = preflightObj?.get("programError")?.jsonPrimitive?.contentOrNull
             )
 
-            val reasons = survival["reasons"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+            val reasons = survival["flags"]?.jsonArray?.mapNotNull {
+                it.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+            } ?: emptyList()
 
             return TokenMriReportModel(
                 mint = mint,
                 symbol = token["symbol"]?.jsonPrimitive?.contentOrNull ?: mint.take(6),
                 name = token["name"]?.jsonPrimitive?.contentOrNull ?: "Solana Token",
                 priceUsd = token["priceUsd"]?.jsonPrimitive?.doubleOrNull,
-                liquidityUsd = root["pool"]?.jsonObject?.get("reserveUsd")?.jsonPrimitive?.doubleOrNull,
-                volume24hUsd = root["pool"]?.jsonObject?.get("volume24hUsd")?.jsonPrimitive?.doubleOrNull,
+                liquidityUsd = root["liquidity"]?.jsonObject?.get("totalLiquidityUsd")?.jsonPrimitive?.doubleOrNull,
+                volume24hUsd = token["volume24hUsd"]?.jsonPrimitive?.doubleOrNull,
                 survivalScore = survival["score"]?.jsonPrimitive?.intOrNull ?: 50,
-                tier = survival["tier"]?.jsonPrimitive?.contentOrNull ?: "CAUTION",
+                tier = survival["verdict"]?.jsonPrimitive?.contentOrNull ?: "CAUTION",
                 dataSource = "SONDE API ($apiBase)",
                 forensics = forensics,
                 roundTripTiers = tiers,
@@ -271,8 +329,8 @@ object SondeRepository {
         var score = 100
 
         if (!forensics.tlvVerified) {
-            score -= 20
-            reasons.add("On-chain binary mint verification incomplete or truncated.")
+            score -= 25
+            reasons.add("On-chain binary mint verification incomplete, malformed, or epoch-unverified.")
         }
         if (forensics.isNonTransferable) {
             score = min(score, 12)
@@ -286,7 +344,10 @@ object SondeRepository {
             score = min(score, 25)
             reasons.add("Token-2022 DefaultAccountState is FROZEN.")
         }
-        if (forensics.transferFeeBps > 0) {
+        if (forensics.transferFeeStatus == "UNAVAILABLE") {
+            score -= 20
+            reasons.add("Token-2022 TransferFee schedule detected, but cluster epoch unavailable (UNAVAILABLE).")
+        } else if (forensics.transferFeeBps > 0) {
             val penalty = min(40, (forensics.transferFeeBps / 25.0).roundToInt())
             score -= penalty
             reasons.add("Active Token-2022 TransferFee (${forensics.transferFeeBps} bps at epoch ${currentEpoch ?: "live"}).")
@@ -302,7 +363,7 @@ object SondeRepository {
 
         if (hasNoRouteSellTrap) {
             score = min(score, 10)
-            reasons.add("Live Jupiter sell leg returned no_route (unsellable trap).")
+            reasons.add("Live Jupiter sell leg returned explicit no_route trap.")
         } else if (allUpstreamError) {
             score = min(score, 55)
             reasons.add("Upstream Jupiter quote endpoint temporarily unavailable (evidence_unavailable, not honeypot).")
@@ -326,7 +387,7 @@ object SondeRepository {
         val tier = when {
             score >= 80 -> "CLEAR"
             score >= 60 -> "CAUTION"
-            score >= 35 -> "HIGH_RISK"
+            score >= 35 -> "HAZARD"
             else -> "CRITICAL"
         }
 
@@ -339,7 +400,7 @@ object SondeRepository {
             simulationScope = "account_load_probe_only",
             isFullSwapSimulation = false,
             computeUnitsConsumed = null,
-            errorMessage = "Executable Jupiter swap simulation runs on exact signed bytes inside Safe-Exit Swap."
+            errorMessage = "Executable Jupiter swap simulation (err: null, original blockhash) runs inside Safe-Exit Swap."
         )
 
         TokenMriReportModel(
@@ -362,6 +423,179 @@ object SondeRepository {
             timestampMs = System.currentTimeMillis()
         )
     }
+
+    suspend fun fetchWalletExitMri(walletAddress: String): WalletMriReportModel = withContext(Dispatchers.IO) {
+        val cleanAddr = walletAddress.trim()
+        val apiBase = BuildConfig.SONDE_API_BASE.trimEnd('/')
+        if (apiBase.startsWith("https://")) {
+            val fromBackend = runCatching { fetchWalletMriFromBackend(apiBase, cleanAddr) }.getOrNull()
+            if (fromBackend != null) return@withContext fromBackend
+        }
+        fetchWalletMriDirectOnDevice(cleanAddr)
+    }
+
+    private fun fetchWalletMriFromBackend(apiBase: String, walletAddress: String): WalletMriReportModel? {
+        val req = Request.Builder().url("$apiBase/api/wallet/$walletAddress/mri").get().build()
+        apiClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return null
+            val body = res.body?.string() ?: return null
+            val root = json.parseToJsonElement(body).jsonObject
+            val positions = root["positions"]?.jsonArray?.mapNotNull { el ->
+                val p = el.jsonObject
+                val mint = p["mint"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                WalletPositionItem(
+                    mint = mint,
+                    symbol = p["symbol"]?.jsonPrimitive?.contentOrNull ?: mint.take(6),
+                    tokenStandard = p["tokenStandard"]?.jsonPrimitive?.contentOrNull ?: "spl-token",
+                    uiAmount = p["uiAmount"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    paperValueUsd = p["paperValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    realExitValueUsd = p["realExitValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    haircutPct = p["haircutPct"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    status = p["status"]?.jsonPrimitive?.contentOrNull ?: "illiquid"
+                )
+            } ?: emptyList()
+
+            return WalletMriReportModel(
+                walletAddress = walletAddress,
+                solanaSlot = root["solanaSlot"]?.jsonPrimitive?.longOrNull,
+                nativeSolBalance = root["nativeSolBalance"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                nativeSolValueUsd = root["nativeSolValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                totalPaperValueUsd = root["totalPaperValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                totalRealExitValueUsd = root["totalRealExitValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                portfolioHaircutPct = root["portfolioHaircutPct"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                hiddenExitHaircutUsd = root["hiddenExitHaircutUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                healthScore = root["portfolioHealthScore"]?.jsonPrimitive?.intOrNull ?: 50,
+                toxicCount = root["toxicPositionsCount"]?.jsonPrimitive?.intOrNull ?: 0,
+                illiquidCount = positions.count { it.status == "illiquid" },
+                dataSource = "SONDE API ($apiBase)",
+                positions = positions
+            )
+        }
+    }
+
+    private suspend fun fetchWalletMriDirectOnDevice(walletAddress: String): WalletMriReportModel = coroutineScope {
+        val solPriceDeferred = async { fetchCoinGeckoTokenMeta(WSOL_MINT).priceUsd ?: 60.0 }
+        val balDeferred = async { fetchSolBalanceWithSlot(walletAddress) }
+        val splDeferred = async { fetchTokenHoldingsByProgram(walletAddress, BinaryTlvDecoder.SPL_TOKEN_PROGRAM_ID, "spl-token") }
+        val t22Deferred = async { fetchTokenHoldingsByProgram(walletAddress, BinaryTlvDecoder.TOKEN_2022_PROGRAM_ID, "token-2022") }
+
+        val solPriceUsd = solPriceDeferred.await()
+        val (slot, solBal) = balDeferred.await()
+        val nativeSolUsd = solBal * solPriceUsd
+        val allRaw = (splDeferred.await() + t22Deferred.await()).take(10)
+
+        val evaluated = allRaw.map { raw ->
+            async {
+                val meta = fetchCoinGeckoTokenMeta(raw.mint)
+                val paperUsd = (meta.priceUsd ?: 0.0) * raw.uiAmount
+                val sellQuote = requestJupiterQuote(raw.mint, WSOL_MINT, raw.amountRaw, 200)
+                val realUsd = sellQuote.outAmount?.toLongOrNull()?.let { lamports ->
+                    (lamports.toDouble() / LAMPORTS_PER_SOL.toDouble()) * solPriceUsd
+                } ?: 0.0
+                val haircutPct = if (paperUsd > 0.01) {
+                    max(0.0, ((paperUsd - realUsd) / paperUsd) * 100.0)
+                } else {
+                    if (sellQuote.outAmount == null) 100.0 else 0.0
+                }
+                val status = when {
+                    sellQuote.errorKind == "no_route" -> "illiquid"
+                    haircutPct >= 25.0 -> "hazard"
+                    sellQuote.outAmount != null -> "clean"
+                    else -> "illiquid"
+                }
+                WalletPositionItem(
+                    mint = raw.mint,
+                    symbol = meta.symbol ?: raw.mint.take(6),
+                    tokenStandard = raw.standard,
+                    uiAmount = raw.uiAmount,
+                    paperValueUsd = paperUsd,
+                    realExitValueUsd = realUsd,
+                    haircutPct = haircutPct,
+                    status = status
+                )
+            }
+        }.awaitAll().sortedByDescending { max(it.paperValueUsd, it.realExitValueUsd) }
+
+        val totalPaper = nativeSolUsd + evaluated.sumOf { it.paperValueUsd }
+        val totalReal = nativeSolUsd + evaluated.sumOf { it.realExitValueUsd }
+        val hiddenUsd = max(0.0, totalPaper - totalReal)
+        val portfolioHaircutPct = if (totalPaper > 0.01) (hiddenUsd / totalPaper) * 100.0 else 0.0
+        val illiquidCount = evaluated.count { it.status == "illiquid" }
+        val toxicCount = evaluated.count { it.status == "toxic" }
+        val health = max(0, min(100, (100 - portfolioHaircutPct * 1.6 - toxicCount * 15 - illiquidCount * 3).roundToInt()))
+
+        WalletMriReportModel(
+            walletAddress = walletAddress,
+            solanaSlot = slot,
+            nativeSolBalance = solBal,
+            nativeSolValueUsd = nativeSolUsd,
+            totalPaperValueUsd = totalPaper,
+            totalRealExitValueUsd = totalReal,
+            portfolioHaircutPct = portfolioHaircutPct,
+            hiddenExitHaircutUsd = hiddenUsd,
+            healthScore = health,
+            toxicCount = toxicCount,
+            illiquidCount = illiquidCount,
+            dataSource = "Direct On-Device · Solana Mainnet RPC + Jupiter v1 + CoinGecko API",
+            positions = evaluated
+        )
+    }
+
+    private data class RawHolding(
+        val mint: String,
+        val standard: String,
+        val amountRaw: String,
+        val uiAmount: Double
+    )
+
+    private fun fetchSolBalanceWithSlot(walletAddress: String): Pair<Long?, Double> = runCatching {
+        val payload = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "getBalance")
+            put("params", buildJsonArray {
+                add(JsonPrimitive(walletAddress))
+                add(buildJsonObject { put("commitment", "confirmed") })
+            })
+        }.toString()
+        val req = Request.Builder().url(BuildConfig.SOLANA_RPC_URL).post(payload.toRequestBody(jsonMediaType)).build()
+        directClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return@runCatching null to 0.0
+            val result = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject["result"]?.jsonObject
+            val slot = result?.get("context")?.jsonObject?.get("slot")?.jsonPrimitive?.longOrNull
+            val lamports = result?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
+            slot to (lamports.toDouble() / LAMPORTS_PER_SOL.toDouble())
+        }
+    }.getOrElse { null to 0.0 }
+
+    private fun fetchTokenHoldingsByProgram(walletAddress: String, programId: String, standard: String): List<RawHolding> = runCatching {
+        val payload = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "getTokenAccountsByOwner")
+            put("params", buildJsonArray {
+                add(JsonPrimitive(walletAddress))
+                add(buildJsonObject { put("programId", programId) })
+                add(buildJsonObject { put("encoding", "jsonParsed") })
+            })
+        }.toString()
+        val req = Request.Builder().url(BuildConfig.SOLANA_RPC_URL).post(payload.toRequestBody(jsonMediaType)).build()
+        directClient.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return@runCatching emptyList()
+            val arr = json.parseToJsonElement(res.body?.string().orEmpty()).jsonObject["result"]
+                ?.jsonObject?.get("value")?.jsonArray ?: return@runCatching emptyList()
+            arr.mapNotNull { item ->
+                val info = item.jsonObject["account"]?.jsonObject?.get("data")?.jsonObject
+                    ?.get("parsed")?.jsonObject?.get("info")?.jsonObject ?: return@mapNotNull null
+                val mint = info["mint"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val amtObj = info["tokenAmount"]?.jsonObject ?: return@mapNotNull null
+                val raw = amtObj["amount"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val ui = amtObj["uiAmount"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                if (raw == "0" || ui <= 0.0) return@mapNotNull null
+                RawHolding(mint = mint, standard = standard, amountRaw = raw, uiAmount = ui)
+            }
+        }
+    }.getOrElse { emptyList() }
 
     private fun fetchSolanaEpoch(): Long? = runCatching {
         val payload = buildJsonObject {
@@ -416,6 +650,7 @@ object SondeRepository {
                 permanentDelegate = null,
                 transferHookProgramId = null,
                 transferFeeBps = 0,
+                transferFeeStatus = "UNAVAILABLE",
                 activeTransferFeeEpoch = null,
                 newerTransferFeeEpoch = null,
                 clusterEpochUsed = currentEpoch,
@@ -475,11 +710,7 @@ object SondeRepository {
             directClient.newCall(req).execute().use { res ->
                 val body = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {
-                    val kind = if (res.code == 400 || res.code == 404 || body.contains("NO_ROUTE", ignoreCase = true) || body.contains("not tradable", ignoreCase = true)) {
-                        "no_route"
-                    } else {
-                        "upstream_error"
-                    }
+                    val kind = classifyJupiterError(res.code, body)
                     return JupiterQuoteResult(null, null, null, emptyList(), kind)
                 }
                 val obj = json.parseToJsonElement(body).jsonObject
@@ -541,29 +772,59 @@ object SondeRepository {
         )
     }
 
+    /**
+     * Fail-closed bound swap preparation:
+     * 1. Obtains FRESH owner-checked binary mint custody at signing time (never trusts stale UI state).
+     * 2. Hard-blocks unverified custody, unknown TransferFee epoch, DefaultAccountState=Frozen,
+     *    NonTransferable, PermanentDelegate, unsellable traps, or >=20% exit loss.
+     * 3. Computes full-hop canonical routeFingerprint.
+     * 4. Simulates exact serialized swap bytes with ORIGINAL blockhash (`replaceRecentBlockhash = false`)
+     *    and REQUIRES explicit `err == null` for wallet-bound signing!
+     */
     suspend fun prepareBoundGuardedSwap(
         mint: String,
-        connectedWallet: String,
+        connectedWallet: String?,
         solSize: Double,
-        slippageBps: Int,
-        forensics: Token2022TlvInfo
+        slippageBps: Int
     ): Result<SwapGuardEnvelopeModel> = withContext(Dispatchers.IO) {
         runCatching {
+            val isPreviewOnly = connectedWallet.isNullOrBlank()
+            val signerWallet = connectedWallet?.takeIf { it.isNotBlank() }
+                ?: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY"
+
+            // Step A: Fresh owner-checked custody evidence at signing time (fail-closed!)
+            val liveEpoch = fetchSolanaEpoch()
+            val freshCustody = fetchRawMintForensics(mint, liveEpoch)
+            if (!freshCustody.tlvVerified) {
+                error("503 CUSTODY_UNVERIFIED: Fresh on-chain mint verification failed or truncated (${freshCustody.warnings.firstOrNull() ?: "unverified"}). Signing refused.")
+            }
+            if (freshCustody.transferFeeStatus == "UNAVAILABLE") {
+                error("503 FEE_EPOCH_UNAVAILABLE: Active Token-2022 TransferFee schedule could not be verified for current epoch. Signing refused.")
+            }
+            if (freshCustody.defaultAccountStateFrozen) {
+                error("403 GUARDRAIL_BLOCKED: Token-2022 DefaultAccountState is FROZEN. Signing refused.")
+            }
+            if (freshCustody.isNonTransferable) {
+                error("403 GUARDRAIL_BLOCKED: Token-2022 NonTransferable mint cannot be exited. Signing refused.")
+            }
+            if (freshCustody.permanentDelegate != null) {
+                error("403 GUARDRAIL_BLOCKED: Token-2022 PermanentDelegate authority active. Signing refused.")
+            }
+
+            // Step B: Live dual-leg Jupiter exit evidence
             val inputLamports = (solSize * LAMPORTS_PER_SOL).toLong().coerceAtLeast(1_000_000L)
             val buy = requestJupiterQuote(WSOL_MINT, mint, inputLamports.toString(), slippageBps)
             if (buy.rawJson == null || buy.outAmount == null) {
-                val msg = if (buy.errorKind == "no_route") {
-                    "403 GUARDRAIL_BLOCKED: No executable buy route on Jupiter."
-                } else {
-                    "503 EXIT_EVIDENCE_UNAVAILABLE: Upstream Jupiter quote endpoint unavailable."
+                if (buy.errorKind == "no_route") {
+                    error("403 GUARDRAIL_BLOCKED: No executable buy route on Jupiter.")
                 }
-                error(msg)
+                error("503 EXIT_EVIDENCE_UNAVAILABLE: Upstream Jupiter quote endpoint unavailable.")
             }
 
             val sell = requestJupiterQuote(mint, WSOL_MINT, buy.outAmount, slippageBps)
             if (sell.outAmount == null) {
                 if (sell.errorKind == "no_route") {
-                    error("403 GUARDRAIL_BLOCKED: Sell leg returned no_route (unsellable trap). Signing refused.")
+                    error("403 GUARDRAIL_BLOCKED: Sell leg returned explicit no_route trap. Signing refused.")
                 }
                 error("503 EXIT_EVIDENCE_UNAVAILABLE: Cannot verify exit depth due to upstream Jupiter error.")
             }
@@ -572,19 +833,11 @@ object SondeRepository {
             val rtLossPct = max(0.0, (1.0 - (returnedLamports.toDouble() / inputLamports.toDouble())) * 100.0)
             val reasons = mutableListOf<String>()
             val verdict = when {
-                forensics.isNonTransferable -> {
-                    reasons.add("Token-2022 NonTransferable mint cannot be exited.")
-                    "BLOCK"
-                }
-                forensics.permanentDelegate != null -> {
-                    reasons.add("Token-2022 PermanentDelegate authority present.")
-                    "BLOCK"
-                }
                 rtLossPct > 20.0 -> {
                     reasons.add("Empirical round-trip exit loss (${"%.2f".format(rtLossPct)}%) exceeds 20% hard block.")
                     "BLOCK"
                 }
-                rtLossPct > 5.0 || forensics.transferFeeBps >= 100 -> {
+                rtLossPct > 5.0 || freshCustody.transferFeeBps >= 100 -> {
                     reasons.add("Elevated exit friction (${"%.2f".format(rtLossPct)}%).")
                     "WARN"
                 }
@@ -598,19 +851,14 @@ object SondeRepository {
                 error("403 GUARDRAIL_BLOCKED: ${reasons.joinToString(" ")}")
             }
 
-            val routeFingerprint = computeRouteFingerprint(
-                mint = mint,
-                inputLamports = inputLamports,
-                outAmountRaw = buy.outAmount,
-                slippageBps = slippageBps,
-                venues = buy.venues
-            )
+            val routeFingerprint = computeRouteFingerprint(buy.rawJson)
+            val routeHops = extractReadableRouteHops(buy.rawJson)
             val quoteExpiresAtMs = System.currentTimeMillis() + QUOTE_TTL_MS
 
-            // Build exact unsigned Jupiter swap transaction for connectedWallet
+            // Step C: Build exact unsigned VersionedTransaction for signerWallet
             val swapPayload = buildJsonObject {
                 put("quoteResponse", buy.rawJson)
-                put("userPublicKey", connectedWallet)
+                put("userPublicKey", signerWallet)
                 put("wrapAndUnwrapSol", true)
                 put("dynamicComputeUnitLimit", true)
             }.toString()
@@ -627,28 +875,46 @@ object SondeRepository {
                     ?: error("Missing swapTransaction in Jupiter response")
             }
 
-            // Simulate exact serialized transaction bytes on Solana Mainnet RPC
-            val simStatus = simulateExactTransaction(unsignedTxBase64)
-            if (simStatus.first == "reverted") {
-                error("403 PREFLIGHT_REVERTED: Exact swap simulateTransaction failed (${simStatus.second}).")
+            // Step D: Simulate EXACT serialized bytes with ORIGINAL blockhash (`replaceRecentBlockhash = false`)!
+            val sim = simulateExactTransactionStrict(unsignedTxBase64)
+
+            // For wallet-bound signing: REQUIRE explicit `err == null`! NEVER accept unavailable or AccountNotFound!
+            if (!isPreviewOnly) {
+                if (sim.status == "unavailable") {
+                    error("503 PREFLIGHT_UNAVAILABLE: Solana RPC simulateTransaction unavailable (${sim.errorText}); refusing unverified signing.")
+                }
+                if (!sim.verifiedErrNull) {
+                    error("403 PREFLIGHT_REVERTED: Exact-byte simulation (original blockhash) failed for connected wallet: ${sim.errorText}.")
+                }
             }
 
             val txMessageHash = sha256Base64Payload(unsignedTxBase64)
+            val finalStatus = when {
+                isPreviewOnly -> "UNVERIFIED_PREVIEW"
+                sim.verifiedErrNull -> "VERIFIED_ERR_NULL"
+                else -> sim.status
+            }
 
             SwapGuardEnvelopeModel(
                 quoteId = UUID.randomUUID().toString(),
                 mint = mint,
-                connectedWallet = connectedWallet,
+                connectedWallet = signerWallet,
                 inputAmountLamports = inputLamports,
+                expectedOutAmountRaw = buy.outAmount,
                 minOutputAmountRaw = buy.rawJson["otherAmountThreshold"]?.jsonPrimitive?.contentOrNull ?: buy.outAmount,
+                slippageBps = slippageBps,
                 routeFingerprint = routeFingerprint,
+                routeHops = routeHops,
                 quoteExpiresAtMs = quoteExpiresAtMs,
                 exitVerdict = verdict,
                 txMessageHash = txMessageHash,
                 unsignedTxBase64 = unsignedTxBase64,
                 simulationScope = "executable_jupiter_swap",
                 isFullSwapSimulation = true,
-                preflightStatus = simStatus.first,
+                preflightStatus = finalStatus,
+                preflightVerified = !isPreviewOnly && sim.verifiedErrNull,
+                preflightError = sim.errorText,
+                isPreviewOnly = isPreviewOnly,
                 roundTripLossPct = rtLossPct,
                 routeLabels = buy.venues,
                 reasons = reasons
@@ -656,7 +922,18 @@ object SondeRepository {
         }
     }
 
-    private fun simulateExactTransaction(txBase64: String): Pair<String, String?> = runCatching {
+    private data class StrictSimOutcome(
+        val status: String,
+        val verifiedErrNull: Boolean,
+        val errorText: String?
+    )
+
+    /**
+     * Simulates exact transaction bytes using the transaction's ORIGINAL recentBlockhash
+     * (`replaceRecentBlockhash: false`). Requires explicit `err: null` for `verifiedErrNull = true`.
+     * NEVER maps AccountNotFound, InsufficientFunds, or RPC unavailability to `ok`.
+     */
+    private fun simulateExactTransactionStrict(txBase64: String): StrictSimOutcome = runCatching {
         val payload = buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", 1)
@@ -666,7 +943,8 @@ object SondeRepository {
                 add(buildJsonObject {
                     put("encoding", "base64")
                     put("sigVerify", false)
-                    put("replaceRecentBlockhash", true)
+                    put("replaceRecentBlockhash", false)
+                    put("commitment", "confirmed")
                 })
             })
         }.toString()
@@ -675,22 +953,25 @@ object SondeRepository {
             .post(payload.toRequestBody(jsonMediaType))
             .build()
         directClient.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) return@runCatching "unavailable" to "RPC HTTP ${res.code}"
-            val body = res.body?.string() ?: return@runCatching "unavailable" to "Empty RPC body"
-            val value = json.parseToJsonElement(body).jsonObject["result"]?.jsonObject?.get("value")?.jsonObject
-                ?: return@runCatching "unavailable" to "Missing simulation value"
+            if (!res.isSuccessful) {
+                return@runCatching StrictSimOutcome("unavailable", false, "RPC HTTP ${res.code}")
+            }
+            val body = res.body?.string()
+                ?: return@runCatching StrictSimOutcome("unavailable", false, "Empty RPC body")
+            val root = json.parseToJsonElement(body).jsonObject
+            root["error"]?.let { rpcErr ->
+                return@runCatching StrictSimOutcome("unavailable", false, rpcErr.toString())
+            }
+            val value = root["result"]?.jsonObject?.get("value")?.jsonObject
+                ?: return@runCatching StrictSimOutcome("unavailable", false, "Missing simulation value")
             val errEl: JsonElement? = value["err"]
             if (errEl != null && errEl.toString() != "null") {
-                val errStr = errEl.toString()
-                // AccountNotFound / InsufficientFunds on dry-run wallet is non-fatal when wallet holds 0 SOL
-                if (errStr.contains("AccountNotFound") || errStr.contains("InsufficientFunds")) {
-                    "ok" to "Executable swap instructions parsed cleanly (wallet unfunded for dry-run)."
-                } else {
-                    "reverted" to errStr
-                }
+                StrictSimOutcome("reverted", false, errEl.toString())
             } else {
-                "ok" to null
+                StrictSimOutcome("ok", true, null)
             }
         }
-    }.getOrElse { "unavailable" to it.message }
+    }.getOrElse {
+        StrictSimOutcome("unavailable", false, it.message ?: "Network error")
+    }
 }

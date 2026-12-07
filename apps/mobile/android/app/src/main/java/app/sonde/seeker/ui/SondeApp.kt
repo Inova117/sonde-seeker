@@ -39,7 +39,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,9 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sonde.seeker.data.ConnectedWalletState
 import app.sonde.seeker.data.FEATURED_MAINNET_PROBES
+import app.sonde.seeker.data.FeaturedProbe
 import app.sonde.seeker.data.RadarPoolItem
 import app.sonde.seeker.data.SondeRepository
 import app.sonde.seeker.data.TokenMriReportModel
+import app.sonde.seeker.data.WalletMriReportModel
 import app.sonde.seeker.sentinel.SentinelExitDepthWorker
 import app.sonde.seeker.sentinel.SentinelWatchlistStore
 import app.sonde.seeker.wallet.MwaWalletController
@@ -65,13 +66,18 @@ fun SondeApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var activeTab by remember { mutableIntStateOf(if (initialMint != null) 1 else 0) }
+    // 0 = Radar, 1 = Wallet Exit MRI, 2 = Token MRI, 3 = Sentinel
+    var activeTab by remember { mutableIntStateOf(if (initialMint != null) 2 else 0) }
     var wallet by remember { mutableStateOf<ConnectedWalletState?>(null) }
     var walletError by remember { mutableStateOf<String?>(null) }
 
     var radarPools by remember { mutableStateOf<List<RadarPoolItem>>(emptyList()) }
     var radarSource by remember { mutableStateOf("Loading live Solana pools…") }
     var radarLoading by remember { mutableStateOf(true) }
+
+    var walletReport by remember { mutableStateOf<WalletMriReportModel?>(null) }
+    var walletLoading by remember { mutableStateOf(false) }
+    var walletScanError by remember { mutableStateOf<String?>(null) }
 
     var mriReport by remember { mutableStateOf<TokenMriReportModel?>(null) }
     var mriLoading by remember { mutableStateOf(false) }
@@ -82,7 +88,7 @@ fun SondeApp(
     var sentinelNote by remember { mutableStateOf<String?>(null) }
 
     fun scanMint(mint: String) {
-        activeTab = 1
+        activeTab = 2
         mriLoading = true
         mriError = null
         scope.launch {
@@ -90,6 +96,18 @@ fun SondeApp(
                 .onSuccess { mriReport = it }
                 .onFailure { mriError = it.message ?: "Failed to scan token MRI" }
             mriLoading = false
+        }
+    }
+
+    fun scanWallet(address: String) {
+        activeTab = 1
+        walletLoading = true
+        walletScanError = null
+        scope.launch {
+            runCatching { SondeRepository.fetchWalletExitMri(address) }
+                .onSuccess { walletReport = it }
+                .onFailure { walletScanError = it.message ?: "Failed to scan wallet exit MRI" }
+            walletLoading = false
         }
     }
 
@@ -185,12 +203,12 @@ fun SondeApp(
                         selected = activeTab == 1,
                         onClick = {
                             activeTab = 1
-                            if (mriReport == null && !mriLoading) {
-                                scanMint(FEATURED_MAINNET_PROBES.first().mint)
+                            if (walletReport == null && !walletLoading) {
+                                scanWallet(wallet?.publicKeyBase58 ?: "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY")
                             }
                         },
-                        icon = { Icon(Icons.Default.Biotech, contentDescription = "MRI") },
-                        label = { Text("Token MRI", fontSize = 11.sp) },
+                        icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Wallet") },
+                        label = { Text("Wallet", fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = SondeColors.Emerald,
                             selectedTextColor = SondeColors.Emerald,
@@ -201,6 +219,22 @@ fun SondeApp(
                         selected = activeTab == 2,
                         onClick = {
                             activeTab = 2
+                            if (mriReport == null && !mriLoading) {
+                                scanMint(FEATURED_MAINNET_PROBES.first().mint)
+                            }
+                        },
+                        icon = { Icon(Icons.Default.Biotech, contentDescription = "MRI") },
+                        label = { Text("MRI", fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = SondeColors.Emerald,
+                            selectedTextColor = SondeColors.Emerald,
+                            indicatorColor = SondeColors.SurfaceElevated
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = activeTab == 3,
+                        onClick = {
+                            activeTab = 3
                             watchlist = SentinelWatchlistStore.load(context)
                         },
                         icon = { Icon(Icons.Default.NotificationsActive, contentDescription = "Sentinel") },
@@ -236,18 +270,30 @@ fun SondeApp(
                         pools = radarPools,
                         sourceLabel = radarSource,
                         loading = radarLoading,
+                        onSelectProbe = { probe ->
+                            if (probe.isWallet) scanWallet(probe.mint) else scanMint(probe.mint)
+                        },
                         onSelectMint = { scanMint(it) }
                     )
 
-                    1 -> MriScreen(
+                    1 -> WalletMriScreen(
+                        connectedWallet = wallet,
+                        report = walletReport,
+                        loading = walletLoading,
+                        error = walletScanError,
+                        onScanWallet = { scanWallet(it) },
+                        onOpenTokenMri = { scanMint(it) }
+                    )
+
+                    2 -> MriScreen(
                         report = mriReport,
                         loading = mriLoading,
                         error = mriError,
                         onScanMint = { scanMint(it) },
                         onWatchMint = { rep ->
-                            watchlist = SentinelWatchlistStore.addOrUpdate(context, rep.mint, rep.symbol, 8.0)
-                            sentinelNote = "Added ${rep.symbol} to Android WorkManager background Sentinel."
-                            activeTab = 2
+                            watchlist = SentinelWatchlistStore.addOrUpdate(context, rep.mint, rep.symbol, 8.0, 1.0)
+                            sentinelNote = "Added ${rep.symbol} (1.0 SOL size) to WorkManager background Sentinel."
+                            activeTab = 3
                         },
                         onOpenSafeSwap = { rep -> swapSheetReport = rep }
                     )
@@ -257,7 +303,7 @@ fun SondeApp(
                         statusNote = sentinelNote,
                         onRunBackgroundScan = {
                             SentinelExitDepthWorker.enqueueImmediateScan(context)
-                            sentinelNote = "Enqueued one-shot SentinelExitDepthWorker in Android WorkManager."
+                            sentinelNote = "Enqueued SentinelExitDepthWorker in Android WorkManager (user position sizes)."
                         },
                         onTestNotification = {
                             val target = watchlist.firstOrNull()
@@ -272,6 +318,16 @@ fun SondeApp(
                             sentinelNote = "Dispatched Android notification with deep-link PendingIntent for $sym."
                         },
                         onOpenMint = { scanMint(it) },
+                        onUpdatePositionSize = { item, newSize ->
+                            watchlist = SentinelWatchlistStore.addOrUpdate(
+                                context = context,
+                                mint = item.mint,
+                                symbol = item.symbol,
+                                maxLossPct = item.maxLossPct,
+                                positionSizeSol = newSize
+                            )
+                            sentinelNote = "Updated ${item.symbol} Sentinel scan size to $newSize SOL."
+                        },
                         onRemoveMint = { mint ->
                             watchlist = SentinelWatchlistStore.remove(context, mint)
                         }
@@ -298,6 +354,7 @@ private fun RadarScreen(
     pools: List<RadarPoolItem>,
     sourceLabel: String,
     loading: Boolean,
+    onSelectProbe: (FeaturedProbe) -> Unit,
     onSelectMint: (String) -> Unit
 ) {
     LazyColumn(
@@ -327,7 +384,7 @@ private fun RadarScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(SondeColors.SurfaceElevated, RoundedCornerShape(12.dp))
-                            .clickable { onSelectMint(probe.mint) }
+                            .clickable { onSelectProbe(probe) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -336,7 +393,13 @@ private fun RadarScreen(
                             Text(probe.label, color = SondeColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             Text(probe.subtitle, color = SondeColors.TextMuted, fontSize = 11.sp)
                         }
-                        Text("MRI →", color = SondeColors.Emerald, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (probe.isWallet) "WALLET →" else "MRI →",
+                            color = SondeColors.Emerald,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
