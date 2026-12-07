@@ -92,11 +92,19 @@ class MwaWalletController {
         }
 
         return when (val result = walletAdapter.transact(sender) { authResult ->
-            val currentPubkey = authResult.accounts.firstOrNull()?.publicKey?.let {
-                BinaryTlvDecoder.encodeBase58(it)
+            // Recheck quote expiry AFTER MWA authorization completes!
+            if (System.currentTimeMillis() >= envelope.quoteExpiresAtMs) {
+                throw IllegalStateException("Refused: Bound quote expired during MWA authorization (>25s). Re-run Step 1.")
             }
-            if (currentPubkey != null && currentPubkey != envelope.connectedWallet) {
-                throw IllegalStateException("MWA authorized account ($currentPubkey) does not match preflighted wallet (${envelope.connectedWallet}).")
+            // Require non-empty exact authorized account public-key match before signing!
+            val authorizedBytes = authResult.accounts.firstOrNull()?.publicKey
+                ?: throw IllegalStateException("Refused: MWA authorization returned zero accounts.")
+            if (authorizedBytes.size != 32) {
+                throw IllegalStateException("Refused: MWA authorization returned invalid public key length (${authorizedBytes.size}).")
+            }
+            val authorizedPubkey = BinaryTlvDecoder.encodeBase58(authorizedBytes)
+            if (authorizedPubkey.isBlank() || authorizedPubkey != envelope.connectedWallet) {
+                throw IllegalStateException("Refused: MWA authorized account ($authorizedPubkey) does not match preflighted wallet (${envelope.connectedWallet}).")
             }
             signAndSendTransactions(arrayOf(txBytes))
         }) {

@@ -2,8 +2,11 @@ package app.sonde.seeker
 
 import app.sonde.seeker.data.BinaryTlvDecoder
 import app.sonde.seeker.data.SondeRepository
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -185,6 +188,34 @@ class BinaryTlvDecoderTest {
         assertEquals(
             "upstream_error",
             SondeRepository.classifyJupiterError(429, "Rate limited")
+        )
+    }
+
+    @Test
+    fun requiresLiteralJsonErrNullAndIncludesHopFeesInRouteFingerprint() {
+        val literalNull = SondeRepository.parseStrictSimulationResponse(
+            """{"jsonrpc":"2.0","result":{"context":{"slot":1},"value":{"err":null,"logs":[]}},"id":1}"""
+        )
+        assertTrue(literalNull.verifiedErrNull)
+        assertEquals("ok", literalNull.status)
+
+        // Missing "err" key MUST NEVER be treated as verified!
+        val missingErr = SondeRepository.parseStrictSimulationResponse(
+            """{"jsonrpc":"2.0","result":{"context":{"slot":1},"value":{"logs":[]}},"id":1}"""
+        )
+        assertFalse(missingErr.verifiedErrNull)
+        assertEquals("MISSING_SIMULATION_ERR_FIELD", missingErr.errorText)
+
+        // Per-hop feeAmount & feeMint must alter canonical routeFingerprint
+        val q1 = Json.parseToJsonElement(
+            """{"inputMint":"SOL","outputMint":"JUP","inAmount":"100","outAmount":"200","otherAmountThreshold":"197","slippageBps":150,"routePlan":[{"swapInfo":{"ammKey":"AMM1","label":"Raydium","inputMint":"SOL","outputMint":"JUP","inAmount":"100","outAmount":"200","feeAmount":"5","feeMint":"SOL"},"percent":100}]}"""
+        ).jsonObject
+        val q2 = Json.parseToJsonElement(
+            """{"inputMint":"SOL","outputMint":"JUP","inAmount":"100","outAmount":"200","otherAmountThreshold":"197","slippageBps":150,"routePlan":[{"swapInfo":{"ammKey":"AMM1","label":"Raydium","inputMint":"SOL","outputMint":"JUP","inAmount":"100","outAmount":"200","feeAmount":"9","feeMint":"SOL"},"percent":100}]}"""
+        ).jsonObject
+        assertNotEquals(
+            SondeRepository.computeRouteFingerprint(q1),
+            SondeRepository.computeRouteFingerprint(q2)
         )
     }
 }

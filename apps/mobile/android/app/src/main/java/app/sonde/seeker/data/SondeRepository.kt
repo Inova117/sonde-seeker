@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -90,8 +91,10 @@ object SondeRepository {
             val hopOutMint = info?.get("outputMint")?.jsonPrimitive?.contentOrNull.orEmpty()
             val hopInAmt = info?.get("inAmount")?.jsonPrimitive?.contentOrNull.orEmpty()
             val hopOutAmt = info?.get("outAmount")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val feeAmt = info?.get("feeAmount")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val feeMint = info?.get("feeMint")?.jsonPrimitive?.contentOrNull.orEmpty()
             val pct = obj["percent"]?.jsonPrimitive?.intOrNull ?: 100
-            "$ammKey|$label|$hopInMint->$hopOutMint|$hopInAmt->$hopOutAmt|$pct"
+            "$ammKey|$label|$hopInMint->$hopOutMint|$hopInAmt->$hopOutAmt|$feeAmt@$feeMint|$pct"
         }.orEmpty()
 
         val canonical = "$inputMint|$outputMint|$inAmount|$outAmount|$otherAmountThreshold|$slippageBps|$hopsCanonical"
@@ -443,14 +446,16 @@ object SondeRepository {
             val positions = root["positions"]?.jsonArray?.mapNotNull { el ->
                 val p = el.jsonObject
                 val mint = p["mint"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val paper = p["paperValueUsd"]?.jsonPrimitive?.doubleOrNull
+                val real = p["realExitValueUsd"]?.jsonPrimitive?.doubleOrNull
                 WalletPositionItem(
                     mint = mint,
                     symbol = p["symbol"]?.jsonPrimitive?.contentOrNull ?: mint.take(6),
                     tokenStandard = p["tokenStandard"]?.jsonPrimitive?.contentOrNull ?: "spl-token",
                     uiAmount = p["uiAmount"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                    paperValueUsd = p["paperValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                    realExitValueUsd = p["realExitValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                    haircutPct = p["haircutPct"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    paperValueUsd = paper,
+                    realExitValueUsd = real,
+                    haircutPct = p["haircutPct"]?.jsonPrimitive?.doubleOrNull,
                     status = p["status"]?.jsonPrimitive?.contentOrNull ?: "illiquid"
                 )
             } ?: emptyList()
@@ -467,6 +472,10 @@ object SondeRepository {
                 healthScore = root["portfolioHealthScore"]?.jsonPrimitive?.intOrNull ?: 50,
                 toxicCount = root["toxicPositionsCount"]?.jsonPrimitive?.intOrNull ?: 0,
                 illiquidCount = positions.count { it.status == "illiquid" },
+                totalTokenAccounts = positions.size,
+                scannedTokenAccounts = positions.size,
+                unpricedCount = positions.count { it.paperValueUsd == null },
+                unquotedExitCount = positions.count { it.realExitValueUsd == null },
                 dataSource = "SONDE API ($apiBase)",
                 positions = positions
             )
@@ -482,26 +491,37 @@ object SondeRepository {
         val solPriceUsd = solPriceDeferred.await()
         val (slot, solBal) = balDeferred.await()
         val nativeSolUsd = solBal * solPriceUsd
-        val allRaw = (splDeferred.await() + t22Deferred.await()).take(10)
+        val allDiscovered = splDeferred.await() + t22Deferred.await()
+        val maxOnDeviceBatch = 15
+        val toEvaluate = allDiscovered.take(maxOnDeviceBatch)
 
-        val evaluated = allRaw.map { raw ->
+        val evaluated = toEvaluate.map { raw ->
             async {
                 val meta = fetchCoinGeckoTokenMeta(raw.mint)
-                val paperUsd = (meta.priceUsd ?: 0.0) * raw.uiAmount
+                val paperUsd: Double? = meta.priceUsd?.let { it * raw.uiAmount }
                 val sellQuote = requestJupiterQuote(raw.mint, WSOL_MINT, raw.amountRaw, 200)
-                val realUsd = sellQuote.outAmount?.toLongOrNull()?.let { lamports ->
-                    (lamports.toDouble() / LAMPORTS_PER_SOL.toDouble()) * solPriceUsd
-                } ?: 0.0
-                val haircutPct = if (paperUsd > 0.01) {
-                    max(0.0, ((paperUsd - realUsd) / paperUsd) * 100.0)
-                } else {
-                    if (sellQuote.outAmount == null) 100.0 else 0.0
+                val realUsd: Double? = when {
+                    sellQuote.outAmount != null -> sellQuote.outAmount.toLongOrNull()?.let { lamports ->
+                        (lamports.toDouble() / LAMPORTS_PER_SOL.toDouble()) * solPriceUsd
+                    }
+                    sellQuote.errorKind == "no_route" -> 0.0
+                    else -> null // upstream_error: explicitly unquoted, NEVER treat as $0.00!
                 }
+
+                val haircutPct: Double? = when {
+                    paperUsd != null && paperUsd > 0.01 && realUsd != null ->
+                        max(0.0, ((paperUsd - realUsd) / paperUsd) * 100.0)
+                    sellQuote.errorKind == "no_route" -> 100.0
+                    else -> null
+                }
+
                 val status = when {
+                    sellQuote.errorKind == "upstream_error" -> "unquoted"
                     sellQuote.errorKind == "no_route" -> "illiquid"
-                    haircutPct >= 25.0 -> "hazard"
-                    sellQuote.outAmount != null -> "clean"
-                    else -> "illiquid"
+                    paperUsd == null && realUsd != null -> "unpriced"
+                    (haircutPct ?: 0.0) >= 25.0 -> "hazard"
+                    realUsd != null -> "clean"
+                    else -> "unquoted"
                 }
                 WalletPositionItem(
                     mint = raw.mint,
@@ -514,14 +534,17 @@ object SondeRepository {
                     status = status
                 )
             }
-        }.awaitAll().sortedByDescending { max(it.paperValueUsd, it.realExitValueUsd) }
+        }.awaitAll().sortedByDescending { max(it.paperValueUsd ?: 0.0, it.realExitValueUsd ?: 0.0) }
 
-        val totalPaper = nativeSolUsd + evaluated.sumOf { it.paperValueUsd }
-        val totalReal = nativeSolUsd + evaluated.sumOf { it.realExitValueUsd }
+        val pricedPositions = evaluated.filter { it.paperValueUsd != null && it.realExitValueUsd != null }
+        val totalPaper = nativeSolUsd + pricedPositions.sumOf { it.paperValueUsd ?: 0.0 }
+        val totalReal = nativeSolUsd + pricedPositions.sumOf { it.realExitValueUsd ?: 0.0 }
         val hiddenUsd = max(0.0, totalPaper - totalReal)
         val portfolioHaircutPct = if (totalPaper > 0.01) (hiddenUsd / totalPaper) * 100.0 else 0.0
         val illiquidCount = evaluated.count { it.status == "illiquid" }
         val toxicCount = evaluated.count { it.status == "toxic" }
+        val unpricedCount = evaluated.count { it.paperValueUsd == null }
+        val unquotedExitCount = evaluated.count { it.realExitValueUsd == null }
         val health = max(0, min(100, (100 - portfolioHaircutPct * 1.6 - toxicCount * 15 - illiquidCount * 3).roundToInt()))
 
         WalletMriReportModel(
@@ -536,6 +559,10 @@ object SondeRepository {
             healthScore = health,
             toxicCount = toxicCount,
             illiquidCount = illiquidCount,
+            totalTokenAccounts = allDiscovered.size,
+            scannedTokenAccounts = evaluated.size,
+            unpricedCount = unpricedCount,
+            unquotedExitCount = unquotedExitCount,
             dataSource = "Direct On-Device · Solana Mainnet RPC + Jupiter v1 + CoinGecko API",
             positions = evaluated
         )
@@ -895,13 +922,19 @@ object SondeRepository {
                 else -> sim.status
             }
 
+            val effectiveMinOutRaw = buy.rawJson["otherAmountThreshold"]?.jsonPrimitive?.contentOrNull
+                ?: buy.outAmount.toLongOrNull()?.let { outAmt ->
+                    ((outAmt * (10_000L - slippageBps.toLong())) / 10_000L).toString()
+                }
+                ?: buy.outAmount
+
             SwapGuardEnvelopeModel(
                 quoteId = UUID.randomUUID().toString(),
                 mint = mint,
                 connectedWallet = signerWallet,
                 inputAmountLamports = inputLamports,
                 expectedOutAmountRaw = buy.outAmount,
-                minOutputAmountRaw = buy.rawJson["otherAmountThreshold"]?.jsonPrimitive?.contentOrNull ?: buy.outAmount,
+                minOutputAmountRaw = effectiveMinOutRaw,
                 slippageBps = slippageBps,
                 routeFingerprint = routeFingerprint,
                 routeHops = routeHops,
@@ -922,16 +955,41 @@ object SondeRepository {
         }
     }
 
-    private data class StrictSimOutcome(
+    data class StrictSimOutcome(
         val status: String,
         val verifiedErrNull: Boolean,
         val errorText: String?
     )
 
     /**
+     * Parses a Solana RPC `simulateTransaction` JSON body strictly:
+     * REQUIRES `value.containsKey("err") && value["err"] is JsonNull`!
+     * A missing `"err"` key is NEVER treated as verified (`err: null`).
+     */
+    fun parseStrictSimulationResponse(responseBody: String): StrictSimOutcome = runCatching {
+        val root = json.parseToJsonElement(responseBody).jsonObject
+        root["error"]?.let { rpcErr ->
+            return@runCatching StrictSimOutcome("unavailable", false, rpcErr.toString())
+        }
+        val value = root["result"]?.jsonObject?.get("value")?.jsonObject
+            ?: return@runCatching StrictSimOutcome("unavailable", false, "Missing simulation result.value")
+        if (!value.containsKey("err")) {
+            return@runCatching StrictSimOutcome("reverted", false, "MISSING_SIMULATION_ERR_FIELD")
+        }
+        val errEl: JsonElement? = value["err"]
+        if (errEl is JsonNull) {
+            StrictSimOutcome("ok", true, null)
+        } else {
+            StrictSimOutcome("reverted", false, errEl?.toString() ?: "MISSING_SIMULATION_ERR_FIELD")
+        }
+    }.getOrElse {
+        StrictSimOutcome("unavailable", false, it.message ?: "Malformed RPC JSON")
+    }
+
+    /**
      * Simulates exact transaction bytes using the transaction's ORIGINAL recentBlockhash
-     * (`replaceRecentBlockhash: false`). Requires explicit `err: null` for `verifiedErrNull = true`.
-     * NEVER maps AccountNotFound, InsufficientFunds, or RPC unavailability to `ok`.
+     * (`replaceRecentBlockhash: false`). Requires literal JSON `err: null` for `verifiedErrNull = true`.
+     * NEVER maps missing `err`, AccountNotFound, InsufficientFunds, or RPC unavailability to `ok`.
      */
     private fun simulateExactTransactionStrict(txBase64: String): StrictSimOutcome = runCatching {
         val payload = buildJsonObject {
@@ -958,18 +1016,7 @@ object SondeRepository {
             }
             val body = res.body?.string()
                 ?: return@runCatching StrictSimOutcome("unavailable", false, "Empty RPC body")
-            val root = json.parseToJsonElement(body).jsonObject
-            root["error"]?.let { rpcErr ->
-                return@runCatching StrictSimOutcome("unavailable", false, rpcErr.toString())
-            }
-            val value = root["result"]?.jsonObject?.get("value")?.jsonObject
-                ?: return@runCatching StrictSimOutcome("unavailable", false, "Missing simulation value")
-            val errEl: JsonElement? = value["err"]
-            if (errEl != null && errEl.toString() != "null") {
-                StrictSimOutcome("reverted", false, errEl.toString())
-            } else {
-                StrictSimOutcome("ok", true, null)
-            }
+            parseStrictSimulationResponse(body)
         }
     }.getOrElse {
         StrictSimOutcome("unavailable", false, it.message ?: "Network error")

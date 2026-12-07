@@ -53,11 +53,8 @@ android {
             minifyEnabled false
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (releaseStoreFile.exists()) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
-            }
+            // Fail-closed: NEVER silently fall back to debug signing on release builds!
+            signingConfig signingConfigs.release
         }
     }
 
@@ -79,6 +76,16 @@ android {
         resources {
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
         }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def isReleaseTask = taskGraph.allTasks.any { it.name.toLowerCase().contains('release') }
+    if (isReleaseTask && !releaseStoreFile.exists()) {
+        throw new GradleException(
+            "Fail-closed release signing error: keystore not found at ${releaseStoreFile.absolutePath}. " +
+            "Provide SONDE_KEYSTORE_PATH / sonde-release.jks; release builds never fall back to debug signing."
+        )
     }
 }
 

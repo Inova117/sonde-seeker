@@ -230,6 +230,22 @@ fun WalletMriScreen(
                     )
                 }
 
+                if (report.scannedTokenAccounts < report.totalTokenAccounts || report.unpricedCount > 0 || report.unquotedExitCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SondeColors.Amber.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Partial Coverage: scanned ${report.scannedTokenAccounts}/${report.totalTokenAccounts} token accounts · ${report.unpricedCount} unpriced · ${report.unquotedExitCount} unquoted (excluded from haircut totals rather than counted as $0).",
+                            color = SondeColors.Amber,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
                 Text(
                     "Source: ${report.dataSource}",
                     color = SondeColors.TextMuted,
@@ -239,7 +255,7 @@ fun WalletMriScreen(
             }
 
             Text(
-                "HOLDINGS (${report.positions.size} · ${report.illiquidCount} ILLIQUID · ${report.toxicCount} TOXIC)",
+                "HOLDINGS (${report.scannedTokenAccounts}/${report.totalTokenAccounts} · ${report.illiquidCount} ILLIQUID · ${report.unpricedCount} UNPRICED · ${report.toxicCount} TOXIC)",
                 color = SondeColors.TextMuted,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -249,7 +265,7 @@ fun WalletMriScreen(
             report.positions.forEach { pos ->
                 val statusColor = when (pos.status.lowercase()) {
                     "clean" -> SondeColors.Emerald
-                    "hazard" -> SondeColors.Amber
+                    "hazard", "unpriced", "unquoted" -> SondeColors.Amber
                     else -> SondeColors.Crimson
                 }
                 Row(
@@ -282,15 +298,17 @@ fun WalletMriScreen(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            "Exit ${formatUsdCompact(pos.realExitValueUsd)}",
+                            text = pos.realExitValueUsd?.let { "Exit ${formatUsdCompact(it)}" } ?: "Exit Unquoted",
                             color = SondeColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace
                         )
+                        val paperLabel = pos.paperValueUsd?.let { "Paper ${formatUsdCompact(it)}" } ?: "Unpriced"
+                        val cutLabel = pos.haircutPct?.let { " (-${"%.1f".format(it)}%)" }.orEmpty()
                         Text(
-                            "Paper ${formatUsdCompact(pos.paperValueUsd)} (-${"%.1f".format(pos.haircutPct)}%)",
-                            color = if (pos.haircutPct > 5.0) SondeColors.Crimson else SondeColors.TextMuted,
+                            text = "$paperLabel$cutLabel",
+                            color = if ((pos.haircutPct ?: 0.0) > 5.0) SondeColors.Crimson else SondeColors.TextMuted,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
                         )

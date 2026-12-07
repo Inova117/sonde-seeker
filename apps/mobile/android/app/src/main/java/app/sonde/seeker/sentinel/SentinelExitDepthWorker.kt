@@ -91,20 +91,28 @@ object SentinelWatchlistStore {
     }
 
     /**
-     * Atomically merges one mint's scan telemetry into the LATEST persisted watchlist
-     * so concurrent user edits (adds, removes, size/threshold changes) are never clobbered.
+     * Atomically verifies under lock that the watched mint STILL exists with the SAME
+     * configured `positionSizeSol` and `maxLossPct` that were scanned. If the user edited
+     * or removed the item while the scan was in flight, discards the stale scan result and
+     * returns `false` so no stale state is written and no stale notification is fired!
      */
-    fun mergeScanOutcome(
+    fun mergeIfUnchanged(
         context: Context,
-        mint: String,
+        expectedMint: String,
+        expectedPositionSizeSol: Double,
+        expectedMaxLossPct: Double,
         transform: (WatchedMint) -> WatchedMint
-    ): List<WatchedMint> = synchronized(storeLock) {
+    ): Boolean = synchronized(storeLock) {
         val current = load(context)
+        val liveItem = current.firstOrNull { it.mint == expectedMint } ?: return@synchronized false
+        if (liveItem.positionSizeSol != expectedPositionSizeSol || liveItem.maxLossPct != expectedMaxLossPct) {
+            return@synchronized false
+        }
         val updated = current.map { item ->
-            if (item.mint == mint) transform(item) else item
+            if (item.mint == expectedMint) transform(item) else item
         }
         saveLocked(context, updated)
-        updated
+        true
     }
 }
 
@@ -128,8 +136,13 @@ class SentinelExitDepthWorker(
 
             if (probe.errorKind == "upstream_error") {
                 upstreamFailureCount++
-                // Preserve last verified loss & alert state during upstream outages
-                SentinelWatchlistStore.mergeScanOutcome(applicationContext, item.mint) { latest ->
+                // Preserve last verified loss & alert state during upstream outages; discard if user edited item
+                SentinelWatchlistStore.mergeIfUnchanged(
+                    context = applicationContext,
+                    expectedMint = item.mint,
+                    expectedPositionSizeSol = item.positionSizeSol,
+                    expectedMaxLossPct = item.maxLossPct
+                ) { latest ->
                     latest.copy(
                         lastCheckedAtMs = now,
                         alertMessage = if (latest.alertMessage.isNotBlank()) {
@@ -142,6 +155,22 @@ class SentinelExitDepthWorker(
                 continue
             }
 
+            // NEVER classify missing exit-loss / buy-leg no_route as "healthy"!
+            if (!probe.sellBlocked && probe.roundTripLossPct == null) {
+                SentinelWatchlistStore.mergeIfUnchanged(
+                    context = applicationContext,
+                    expectedMint = item.mint,
+                    expectedPositionSizeSol = item.positionSizeSol,
+                    expectedMaxLossPct = item.maxLossPct
+                ) { latest ->
+                    latest.copy(
+                        lastCheckedAtMs = now,
+                        alertMessage = "EVIDENCE_UNAVAILABLE (${probeSizeSol} SOL): No executable buy route to measure exit depth."
+                    )
+                }
+                continue
+            }
+
             val breached = probe.sellBlocked ||
                 (probe.roundTripLossPct != null && probe.roundTripLossPct > item.maxLossPct)
 
@@ -149,25 +178,30 @@ class SentinelExitDepthWorker(
                 probe.sellBlocked -> "CRITICAL (${probeSizeSol} SOL): Sell route disappeared (no_route trap) on Jupiter."
                 probe.roundTripLossPct != null && probe.roundTripLossPct > item.maxLossPct ->
                     "EXIT CLIFF (${probeSizeSol} SOL): Round-trip loss reached ${"%.2f".format(probe.roundTripLossPct)}% (> ${item.maxLossPct}%)."
-                else -> "Exit depth healthy at ${probeSizeSol} SOL (${probe.roundTripLossPct?.let { "%.2f%%".format(it) } ?: "—"})."
+                else -> "Exit depth verified healthy at ${probeSizeSol} SOL (${"%.2f%%".format(probe.roundTripLossPct!!)})."
             }
 
-            if (breached) {
-                dispatchAlertNotification(
-                    context = applicationContext,
-                    mint = item.mint,
-                    symbol = item.symbol,
-                    message = alertMsg
-                )
-            }
-
-            // Atomic merge preserves any user changes made while this network probe was in flight
-            SentinelWatchlistStore.mergeScanOutcome(applicationContext, item.mint) { latest ->
+            // Re-read & validate under lock BEFORE alerting/saving; discard if user edited/removed mint!
+            val committed = SentinelWatchlistStore.mergeIfUnchanged(
+                context = applicationContext,
+                expectedMint = item.mint,
+                expectedPositionSizeSol = item.positionSizeSol,
+                expectedMaxLossPct = item.maxLossPct
+            ) { latest ->
                 latest.copy(
                     lastLossPct = probe.roundTripLossPct,
                     lastCheckedAtMs = now,
                     alertTriggered = breached,
                     alertMessage = alertMsg
+                )
+            }
+
+            if (committed && breached) {
+                dispatchAlertNotification(
+                    context = applicationContext,
+                    mint = item.mint,
+                    symbol = item.symbol,
+                    message = alertMsg
                 )
             }
         }

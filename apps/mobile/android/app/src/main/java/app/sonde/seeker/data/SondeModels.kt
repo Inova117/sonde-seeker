@@ -138,9 +138,9 @@ data class WalletPositionItem(
     val symbol: String,
     val tokenStandard: String,
     val uiAmount: Double,
-    val paperValueUsd: Double,
-    val realExitValueUsd: Double,
-    val haircutPct: Double,
+    val paperValueUsd: Double?,
+    val realExitValueUsd: Double?,
+    val haircutPct: Double?,
     val status: String
 )
 
@@ -156,6 +156,10 @@ data class WalletMriReportModel(
     val healthScore: Int,
     val toxicCount: Int,
     val illiquidCount: Int,
+    val totalTokenAccounts: Int = 0,
+    val scannedTokenAccounts: Int = 0,
+    val unpricedCount: Int = 0,
+    val unquotedExitCount: Int = 0,
     val dataSource: String,
     val positions: List<WalletPositionItem>
 )
