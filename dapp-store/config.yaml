@@ -1,4 +1,4 @@
-# Solana Mobile dApp Store Publisher Configuration (Seeker Ready)
+# Solana Mobile dApp Store Publisher Configuration (Seeker Native Kotlin Ready)
 # Reference: https://docs.solanamobile.com/dapp-publishing/overview
 publisher:
   name: SONDE Labs
@@ -22,32 +22,37 @@ release:
   catalog:
     en-US:
       name: SONDE — Long-Tail Microstructure MRI
-      short_description: Real-time Solana long-tail exit curves, wash-trade forensics & Seed Vault swap guard.
+      short_description: 100% Native Kotlin + Jetpack Compose Solana Seeker exit-MRI, epoch-aware Token-2022 TLV & MWA 2.0 swap guard.
       long_description: |
-        SONDE protects Solana Seeker users before they sign a long-tail swap.
-        Fuse live CoinGecko Onchain trade tapes (Shannon size entropy & ping-pong wash detection),
-        direct Solana Mainnet RPC Token-2022 custody inspection, and dual-leg Jupiter v1
-        Exit-Before-You-Enter round-trip curves in one thumb-first mobile terminal.
+        SONDE is a 100% Native Kotlin + Jetpack Compose Android 34 app engineered for Solana Seeker.
+        Before signing any long-tail swap, SONDE fuses live CoinGecko Onchain pools & metadata,
+        direct Solana Mainnet RPC binary epoch-aware Token-2022 TLV decoding, dual-leg Jupiter Swap v1
+        exit curves, and cryptographically bound SwapGuardEnvelope exact-byte simulateTransaction checks.
+
+        Includes native Android WorkManager background Sentinel notifications with deep-link PendingIntents
+        and official Solana Mobile Wallet Adapter 2.0 (mobile-wallet-adapter-clientlib-ktx:2.0.8).
 
         Data by CoinGecko API.
       new_in_version: |
-        Initial Solana Seeker release featuring 3-layer Long-Tail MRI, empirical round-trip
-        slippage curves, Point-and-Scan QR mint inspection, Haptic Safety Interlock, and MWA 2.0.
+        v0.9.0-native — 100% Native Kotlin + Jetpack Compose Android 34 app (zero WebView/Capacitor),
+        official mobile-wallet-adapter-clientlib-ktx:2.0.8, WorkManager SentinelExitDepthWorker with
+        deep-link notifications, direct on-device Mainnet RPC/Jupiter/CoinGecko fallback, epoch-aware
+        binary Token-2022 TLV decoding, and cryptographically bound SwapGuardEnvelope.
       saga_features: |
-        - Native Mobile Wallet Adapter (MWA 2.0) & Seed Vault biometric signing flow
-        - Haptic Safety Interlock for high-friction / hazardous Token-2022 mints
-        - Camera QR & Solana Pay URI Point-and-Scan MRI
-        - Seeker Watchlist Sentinel with Android local notifications
+        - 100% Native Kotlin + Jetpack Compose OLED UI (minSdk 26, targetSdk 34, zero WebView)
+        - Official Solana Mobile Wallet Adapter 2.0 Kotlin SDK (mobile-wallet-adapter-clientlib-ktx:2.0.8)
+        - Cryptographically bound SwapGuardEnvelope verifying exact-byte SHA-256 & simulateTransaction before signing
+        - Native Android WorkManager background Sentinel (15-min exit-depth checks + deep-link notifications)
+        - Direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain fallback out of the box
   android_details:
     min_sdk: 26
     target_sdk: 34
     permissions:
       - android.permission.INTERNET
-      - android.permission.CAMERA
       - android.permission.VIBRATE
       - android.permission.POST_NOTIFICATIONS
     locales:
       - en-US
   files:
     - purpose: install
-      uri: ../apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+      uri: ../apps/mobile/android/app/build/outputs/apk/release/app-release.apk

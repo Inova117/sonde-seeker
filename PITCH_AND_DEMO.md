@@ -3,42 +3,38 @@
 ## 1. The Seed-Stage Thesis (Why SONDE Becomes the Default Safety & Execution Layer on Solana Mobile)
 
 ### The Problem ($10B+ Annual Retail Value Leakage in the Long Tail)
-Solana is the global center of long-tail asset creation—tens of thousands of new SPL and Token-2022 pools launch weekly across Raydium, Meteora DLMM, Orca Whirlpools, and PumpSwap. Yet every mobile wallet optimizes for **one-tap impulse entry** while leaving users blind to **exit microstructure**:
-- Headline TVL hides liquidity cliffs where our live 50-mint Mainnet backtest measured **-8.49% median 1 SOL exit loss** and **-40.93% median 10 SOL exit loss** on long-tail pools (vs **-0.06%** / **-0.14%** on blue-chips — a **292× cliff convexity gap**).
-- Trending feeds reward wash-bot rings recycling fixed-size swaps across a handful of wallets.
-- Token-2022 extensions (`PermanentDelegate`, `TransferHook`, `TransferFeeConfig`, `DefaultAccountState=Frozen`) break safety assumptions users carry from legacy SPL tokens.
+Solana is the global center of long-tail asset creation across Raydium, Meteora DLMM, Orca Whirlpools, and PumpSwap. Yet every mobile wallet optimizes for **one-tap impulse entry** while leaving users blind to **exit microstructure**:
+- Headline TVL hides liquidity cliffs where our live 50-mint Mainnet outcome benchmark measured **-8.43% median 1 SOL exit loss** and **-29.01% median 10 SOL exit loss** on hazardous mints (vs **-0.36%** / **-0.59%** on healthy executable assets).
+- Naive single-signal checkers fail catastrophically: **Static Authority-Only** rules achieve just **19.4% F1** (blind to revoked-authority traps while false-flagging stablecoins), **Buy-Quote-Only** rules achieve **62.1% F1** (missing 55% of exit/custody hazards), and **Token-2022-Only** rules achieve **81.8% F1** (false-flagging all 6 clean liquid Token-2022 mints while missing risky SPL-legacy traps).
 
-### Proven Live on Solana Mainnet (Zero Hardcoded Whitelists)
-Across **50 real Solana Mainnet mints** (Slots `#478,155,429` – `#478,156,627`, reproducible via `pnpm run benchmark:mainnet`):
-- **Precision `97.0%` · Recall `94.1%` · F1 `95.5%`** separating Group B long-tail/risk mints (median **48/100**) from Group A blue-chips (median **88/100**, **Δ +40.0 pts**).
-- **50/50** raw binary SPL/Token-2022 TLV decodes (**32** Token-2022 mints), **50/50** live Mainnet `simulateTransaction` BPF preflights (median **84,334 CU**; **1** live BPF revert caught at **28 CRITICAL**), and **12** unsellable/no-exit traps caught at **10 CRITICAL**.
-- **74 / 74** automated unit & integration tests passing, **0** lint errors, **26.6 KB** mobile entry chunk (`9.0 KB` gzip), compiled **Android 34 APK**, and Solana dApp Store manifest ready.
+### Proven Live on Solana Mainnet (Zero Hardcoded Whitelists, Non-Circular Ground Truth)
+Across **50 real Solana Mainnet mints** (Slots `#478,719,813` – `#478,722,835`, reproducible via `pnpm run benchmark:mainnet`):
+- **SONDE Multi-Pillar Exit-MRI:** **F1 `95.2%`** (**Precision `90.9%` · Recall `100.0%` · Specificity `93.3%`**) with **Δ +49.0 pts** median separation (`86/100` healthy vs `37/100` hazard), outperforming Token-2022-Only (`81.8%`), Buy-Quote-Only (`62.1%`), and Static Authority-Only (`19.4%`).
+- **Honest On-Chain & Preflight Coverage:** **50/50** epoch-aware raw binary SPL/Token-2022 TLV decodes (**6** clean liquid Token-2022 mints scored `CLEAR` `76–95/100`, **2** regulated `PermanentDelegate` mints `USDG`/`PYUSD` caught at `15 CRITICAL`), **47/50** full executable Jupiter swap BPF dry-runs (`executable_jupiter_swap`, median `84,509 CU`), and **3/50** compute-budget account-load probes explicitly labeled `PROBE ONLY`.
+- **100% Native Solana Seeker App:** Pure **Kotlin + Jetpack Compose** Android 34 app (**zero Capacitor / zero WebView**), official **`com.solanamobile:mobile-wallet-adapter-clientlib-ktx:2.0.8`**, **`WorkManager` (`SentinelExitDepthWorker`)** background alerts with deep-link `PendingIntent`, direct on-device Mainnet RPC/Jupiter/CoinGecko fallback, signed **`app-release.apk`** (`apksigner v2` verified, `minSdk 26` / `targetSdk 34`), plus **78** TypeScript Vitest + **3** Kotlin JUnit passing tests.
 
 ### Business Model & Distribution Moat
-- **Seeker dApp Store Wedge**: Free pre-trade MRI & Wallet Real-Exit Haircut Scanner builds a daily habit (*"MRI before you sign"*).
-- **Pro Trader Tier ($19/mo or SOL stake)**: 1-second CoinGecko Pro Onchain tape streaming, continuous Sentinel drift push alerts, and custom policy guardrails.
-- **B2B / AI-Agent Guardrail API (`POST /api/guardrail/evaluate` + OpenAPI 3.1)**: Wallets, Solana Pay terminals, and autonomous agents pay per call for deterministic `ALLOW / WARN / BLOCK` verdicts backed by SHA-256 receipts.
+- **Seeker dApp Store Wedge:** Free pre-trade Exit-MRI & Background WorkManager Sentinel builds a daily habit (*"MRI before you sign"*).
+- **Pro Trader Tier ($19/mo or SOL stake):** High-frequency CoinGecko Pro Onchain tape streaming, continuous Sentinel push alerts, and custom policy guardrails.
+- **B2B / AI-Agent Guardrail API (`POST /api/guardrail/evaluate` + `POST /api/swap/prepare` + OpenAPI 3.1):** Wallets, Solana Pay terminals, and autonomous agents pay per call for deterministic `ALLOW / WARN / BLOCK` verdicts and cryptographically bound `SwapGuardEnvelope` transactions.
 
 ---
 
-## 2. Exact 90–120s Recording Script (Solana Seeker / Android 34 APK)
+## 2. Exact 90–120s Recording Script (Native Kotlin Jetpack Compose Seeker APK)
 
-- **0:00 – 0:15 | The Hook (Home Radar OLED)**
-  - Open SONDE on Android/Seeker (`390×844` OLED). Point to **"Data by CoinGecko API"** and the live Solana pool feed.
-  - *"Every mobile swap app optimizes for impulse buying—nobody shows you if you can actually exit. SONDE runs a 3-layer microstructure MRI plus live Solana Mainnet `simulateTransaction` before you touch Seed Vault."*
+- **0:00 – 0:15 | The Hook (Native OLED Radar)**
+  - Open SONDE natively on Android 34 / Solana Seeker. Point to **"NATIVE KOTLIN · SEEKER MWA 2.0"** and **"Data by CoinGecko API"**.
+  - *"Every mobile swap app optimizes for impulse buying—nobody proves you can actually exit. SONDE is a 100% native Kotlin + Jetpack Compose Seeker app that runs raw binary Token-2022 TLV, live Jupiter dual-leg exit curves, and exact-byte `simulateTransaction` before MWA 2.0 ever signs."*
 
 - **0:15 – 0:45 | 30-Second Judge Archetype Comparison (Featured Mainnet Probes)**
-  - Tap **`JUP`** (*Clean SPL*): Show **~91 CLEAR**, revoked authorities, `-0.10%` 1 SOL round-trip, and **On-Chain Preflight · `simulateTransaction` · `BPF OK`** with live Solana slot & Compute Units. Expand Validator BPF logs briefly.
-  - Go back and tap **`USDC`** (*Issuer Ctrl*): Show how SONDE structurally separates **Centralized Issuer Control** (`CLEAR`, `-0.01%` institutional exit) from rugpulls with **zero whitelists**.
-  - Go back and tap **`PYUSD`** (*T22 Delegate*): Show raw **Binary TLV Token-2022 `PermanentDelegate`** hard-capping score to **15 CRITICAL**.
+  - Tap **`JUP`** (*Clean SPL*): Show **91 CLEAR**, revoked authorities, `-0.09%` 1 SOL round-trip, and live data source.
+  - Tap **`PYUSD`** (*Token-2022 `PermanentDelegate`*): Show raw binary TLV `PermanentDelegate` detection hard-capping score to **15 CRITICAL**.
+  - Tap **`BERN`** (*Token-2022 5% `TransferFee`*): Show live epoch-aware `TransferFee` (`500 bps`) + `-10.06%` round-trip cliff (`46 HAZARD`).
 
-- **0:45 – 1:10 | Wallet Portfolio MRI ("Paper vs Real Liquid Exit Value")**
-  - Tap **`Toly.sol`** (*Wallet MRI*): Show live Mainnet slot, native SOL + SPL/Token-2022 accounts, **Paper Value vs Real Liquid Exit Value**, and honest **`NO EXIT`** classification on unsellable dust (`MEANCOIN`).
+- **0:45 – 1:15 | Cryptographically Bound `SwapGuardEnvelope` + MWA 2.0**
+  - Tap **Safe-Exit Swap** on `JUP`: show size selector, **Route SHA-256** (`routeFingerprint`), **TxBytes SHA-256** (`txMessageHash`), `simulationScope: executable_jupiter_swap`, and **Connect Solana Wallet via MWA 2.0** (honestly displaying the real connected wallet identity).
+  - Switch to a `BLOCK`/unsellable mint to show hard `403 GUARDRAIL_BLOCKED` signing refusal.
 
-- **1:10 – 1:35 | Safe-Exit Swap Interlock & MWA 2.0 (Seed Vault)**
-  - Open any trending long-tail pool from Radar, scroll to **Exit-Before-You-Enter Curve**, and tap **Simulate & Safe-Exit Swap**.
-  - Show live Jupiter dual-leg exit loss + **Hold-to-Arm Haptic Safety Interlock** wired to **Mobile Wallet Adapter 2.0 (Seed Vault)**.
-
-- **1:35 – 1:55 | Sentinel, Mainnet Calibration Proof & Close**
-  - Switch to **Sentinel**: show **Mainnet Empirical Calibration (`N=50 real Solana mints`, `Δ +40 pts`, `Precision 97% · Recall 94.1% · F1 95.5%`, `BPF Sim 50/50`)**, SQLite WAL + FTS5 provenance, and **"Data by CoinGecko API"**.
-  - *"74 passing tests, 97% real Mainnet precision, live `simulateTransaction`, and compiled Android 34 APK ready for Solana Seeker today. SONDE — MRI before you sign."*
+- **1:15 – 1:45 | Native Android `WorkManager` Background Sentinel + Close**
+  - Switch to **Sentinel**: show `SentinelExitDepthWorker` scheduled every 15 minutes even when the app is closed, tap **Test Alert** to fire a real Android notification, and tap the notification to deep-link straight back into the affected Token MRI.
+  - *"95.2% F1 across 50 live Mainnet mints beating Token-2022-only, authority-only, and buy-quote-only baselines, 81 passing tests, and a signed native Kotlin Android 34 release APK ready for Solana Seeker today. SONDE — MRI before you sign."*

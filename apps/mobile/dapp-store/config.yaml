@@ -1,4 +1,4 @@
-# Solana Mobile dApp Store Publisher Manifest (Seeker Ready — V2)
+# Solana Mobile dApp Store Publisher Manifest (Seeker Native Kotlin Ready)
 # Official Publisher CLI: npx dapp-store validate / publish submit
 publisher:
   name: SONDE Labs
@@ -22,37 +22,37 @@ release:
   catalog:
     en-US:
       name: SONDE — Long-Tail Microstructure MRI
-      short_description: Real-time Solana long-tail exit curves, Wallet Liquid Exit MRI, wash forensics & Seed Vault guard.
+      short_description: 100% Native Kotlin + Jetpack Compose Solana Seeker exit-MRI, epoch-aware Token-2022 TLV & MWA 2.0 swap guard.
       long_description: |
-        SONDE protects Solana Seeker users before they sign any long-tail swap.
-        Fuse live CoinGecko Onchain 300-swap tapes (Shannon size entropy & ping-pong wash detection),
-        direct Solana Mainnet RPC Token-2022 custody inspection, dual-leg Jupiter v1
-        Exit-Before-You-Enter curves, and Wallet Portfolio Real Liquid Exit MRI in one thumb-first Seeker app.
+        SONDE is a 100% Native Kotlin + Jetpack Compose Android 34 app engineered for Solana Seeker.
+        Before signing any long-tail swap, SONDE fuses live CoinGecko Onchain pools & metadata,
+        direct Solana Mainnet RPC binary epoch-aware Token-2022 TLV decoding, dual-leg Jupiter Swap v1
+        exit curves, and cryptographically bound SwapGuardEnvelope exact-byte simulateTransaction checks.
 
-        V2 adds SQLite WAL historical risk drift tracking, live SSE Sentinel alerts, universal jsQR camera
-        scanning, downloadable SHA-256 MRI Proof Cards, and a deterministic B2B / AI-Agent pre-trade guardrail API.
+        Includes native Android WorkManager background Sentinel notifications with deep-link PendingIntents
+        and official Solana Mobile Wallet Adapter 2.0 (mobile-wallet-adapter-clientlib-ktx:2.0.8).
 
         Data by CoinGecko API.
       new_in_version: |
-        v2.0.0 — Wallet Portfolio Liquid Exit MRI, SQLite WAL Historical Risk Drift + Live SSE Sentinel,
-        Universal jsQR + BarcodeDetector Camera Scanner, Shareable SHA-256 MRI Proof Cards, Side-by-Side
-        Token Comparator, and B2B/AI-Agent Guardrail Oracle API.
+        v0.9.0-native — 100% Native Kotlin + Jetpack Compose Android 34 app (zero WebView/Capacitor),
+        official mobile-wallet-adapter-clientlib-ktx:2.0.8, WorkManager SentinelExitDepthWorker with
+        deep-link notifications, direct on-device Mainnet RPC/Jupiter/CoinGecko fallback, epoch-aware
+        binary Token-2022 TLV decoding, and cryptographically bound SwapGuardEnvelope.
       saga_features: |
-        - Native Mobile Wallet Adapter (MWA 2.0) & Seed Vault biometric signing flow
-        - Wallet Portfolio MRI ("Paper Value vs Real Liquid Exit Value") for SPL & Token-2022
-        - Universal jsQR + BarcodeDetector Camera QR & Solana Pay Mint MRI Scanner
-        - Hold-to-Arm Haptic Safety Interlock for hazardous / high-slippage swaps
-        - Real-time SSE Sentinel drift alerts & Android local notifications
+        - 100% Native Kotlin + Jetpack Compose OLED UI (minSdk 26, targetSdk 34, zero WebView)
+        - Official Solana Mobile Wallet Adapter 2.0 Kotlin SDK (mobile-wallet-adapter-clientlib-ktx:2.0.8)
+        - Cryptographically bound SwapGuardEnvelope verifying exact-byte SHA-256 & simulateTransaction before signing
+        - Native Android WorkManager background Sentinel (15-min exit-depth checks + deep-link notifications)
+        - Direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain fallback out of the box
   android_details:
     min_sdk: 26
     target_sdk: 34
     permissions:
       - android.permission.INTERNET
-      - android.permission.CAMERA
       - android.permission.VIBRATE
       - android.permission.POST_NOTIFICATIONS
     locales:
       - en-US
   files:
     - purpose: install
-      uri: ../android/app/build/outputs/apk/debug/app-debug.apk
+      uri: ../android/app/build/outputs/apk/release/app-release.apk
