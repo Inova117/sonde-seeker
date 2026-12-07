@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TokenMriReport } from '@sonde/core';
 import {
-  CheckCircle2,
-  ExternalLink,
   Fingerprint,
   Loader2,
   ShieldAlert,
@@ -15,6 +13,7 @@ import { formatCompactUsd, shortAddress } from '../lib/format.js';
 import { triggerHaptic } from '../lib/seeker.js';
 import { AttributionBadge } from './AttributionBadge.js';
 import { SafetyInterlock } from './SafetyInterlock.js';
+import { SwapEnvelopeCard, hashBase64TxSha256 } from './SwapEnvelopeCard.js';
 
 interface SafeSwapSheetProps {
   open: boolean;
@@ -25,18 +24,6 @@ interface SafeSwapSheetProps {
 }
 
 const SIZE_PRESETS = [0.25, 0.5, 1, 2, 5];
-
-async function hashBase64TxSha256(base64: string): Promise<string> {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 export function SafeSwapSheet({
   open,
@@ -111,8 +98,12 @@ export function SafeSwapSheet({
     }
   };
 
-  const handleBuildAndSign = async () => {
+  const handlePrepareTx = async () => {
     setActionError(null);
+    if (!wallet) {
+      setActionError('Connect your Solana wallet first so exact-byte simulation runs for your account.');
+      return;
+    }
     if (!quote?.boundQuote) {
       setActionError('Live exit-verified quote required before preparing transaction.');
       return;
@@ -123,9 +114,8 @@ export function SafeSwapSheet({
     }
     setTxBusy(true);
     try {
-      const pubkey = wallet?.publicKey ?? '86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY';
       const built = await api.prepareSwap({
-        userPublicKey: pubkey,
+        userPublicKey: wallet.publicKey,
         outputMint: report.mint,
         sizeSol,
         slippageBps,
@@ -133,7 +123,6 @@ export function SafeSwapSheet({
         expectedRouteFingerprint: quote.boundQuote.routeFingerprint,
       });
 
-      // Verify exact preflighted tx bytes match guardEnvelope.txMessageHash before MWA signing
       const localTxHash = await hashBase64TxSha256(built.unsignedTransactionBase64);
       if (localTxHash !== built.guardEnvelope.txMessageHash) {
         throw new Error('Transaction integrity check failed: txMessageHash mismatch.');
@@ -141,19 +130,50 @@ export function SafeSwapSheet({
       if (built.guardEnvelope.exitVerdict === 'BLOCK') {
         throw new Error('SwapGuardEnvelope verdict is BLOCK; signing refused.');
       }
+      if (!built.guardEnvelope.preflightVerified) {
+        throw new Error('Preflight simulation not verified (err !== null); signing refused.');
+      }
 
       setPreparedTx(built);
-
-      if (wallet) {
-        const { signAndSendUnsignedTx } = await import('../lib/mwa.js');
-        const sig = await signAndSendUnsignedTx(built.unsignedTransactionBase64, wallet);
-        setTxSignature(sig);
-        await triggerHaptic('success');
-      } else {
-        await triggerHaptic('light');
-      }
+      await triggerHaptic('light');
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Transaction build/sign failed');
+      setActionError(err instanceof Error ? err.message : 'Transaction prepare/preflight failed');
+      await triggerHaptic('warning');
+    } finally {
+      setTxBusy(false);
+    }
+  };
+
+  const handleConfirmAndSign = async () => {
+    setActionError(null);
+    if (!wallet || !preparedTx) return;
+    const env = preparedTx.guardEnvelope;
+    if (Date.now() > Date.parse(env.quoteExpiresAt)) {
+      setPreparedTx(null);
+      setActionError('Bound quote expired before confirmation. Re-run Step 1 to refresh.');
+      return;
+    }
+    if (env.connectedWallet !== wallet.publicKey) {
+      setPreparedTx(null);
+      setActionError('Connected wallet changed since preparation. Re-run Step 1.');
+      return;
+    }
+    if (!env.preflightVerified || env.exitVerdict === 'BLOCK') {
+      setActionError('Preflight not verified or verdict is BLOCK; signing refused.');
+      return;
+    }
+    setTxBusy(true);
+    try {
+      const localTxHash = await hashBase64TxSha256(preparedTx.unsignedTransactionBase64);
+      if (localTxHash !== env.txMessageHash) {
+        throw new Error('Transaction digest changed before MWA handoff; signing refused.');
+      }
+      const { signAndSendUnsignedTx } = await import('../lib/mwa.js');
+      const sig = await signAndSendUnsignedTx(preparedTx.unsignedTransactionBase64, wallet);
+      setTxSignature(sig);
+      await triggerHaptic('success');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'MWA signing failed');
       await triggerHaptic('warning');
     } finally {
       setTxBusy(false);
@@ -326,21 +346,26 @@ export function SafeSwapSheet({
             </div>
           )}
 
-          {!isHardBlocked && (
+          {!isHardBlocked && !preparedTx && (
             <button
               type="button"
-              disabled={txBusy || (requiresInterlock && !interlockArmed) || quoteLoading}
-              onClick={handleBuildAndSign}
+              disabled={txBusy || !wallet || (requiresInterlock && !interlockArmed) || quoteLoading}
+              onClick={handlePrepareTx}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#00D084] py-3 text-xs font-semibold text-black transition-opacity hover:brightness-110 disabled:opacity-40"
             >
-              {txBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Fingerprint className="h-4 w-4" strokeWidth={2} />
-              )}
-              {wallet
-                ? `Sign ${sizeSol} SOL Swap via ${wallet.label}`
-                : `Build Unsigned Jupiter Tx (${sizeSol} SOL)`}
+              {txBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" strokeWidth={2} />}
+              {wallet ? `Step 1: Prepare & Simulate (${sizeSol} SOL)` : 'Connect Wallet to Prepare & Simulate'}
+            </button>
+          )}
+          {!isHardBlocked && preparedTx && !txSignature && (
+            <button
+              type="button"
+              disabled={txBusy || !preparedTx.guardEnvelope.preflightVerified}
+              onClick={handleConfirmAndSign}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#00D084] py-3 text-xs font-semibold text-black transition-opacity hover:brightness-110 disabled:opacity-40"
+            >
+              {txBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" strokeWidth={2} />}
+              Step 2: Confirm &amp; Sign via {wallet?.label ?? 'MWA'}
             </button>
           )}
         </div>
@@ -351,37 +376,7 @@ export function SafeSwapSheet({
           </div>
         )}
 
-        {txSignature && (
-          <div className="mt-3 rounded-xl bg-[#00D084]/12 p-3 text-xs text-[#FAFAFA]">
-            <div className="flex items-center gap-1.5 font-semibold text-[#00D084]">
-              <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
-              Transaction Signed &amp; Broadcast
-            </div>
-            <a
-              href={`https://solscan.io/tx/${txSignature}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 inline-flex items-center gap-1 font-mono-num text-[11px] text-[#00D084] underline"
-            >
-              {shortAddress(txSignature, 10, 10)} <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-        )}
-
-        {preparedTx && !txSignature && (
-          <div className="mt-3 rounded-xl bg-[#161619] p-3 text-[11px]">
-            <div className="flex items-center justify-between text-[#00D084]">
-              <span className="font-semibold">Unsigned Jupiter VersionedTx Ready</span>
-              <span className="font-mono-num text-[10px] text-[#98989F]">
-                Block ≤ {preparedTx.lastValidBlockHeight.toLocaleString('en-US')}
-              </span>
-            </div>
-            <p className="mt-1 break-all font-mono-num text-[10px] text-[#98989F]">
-              {preparedTx.unsignedTransactionBase64.slice(0, 96)}… (
-              {preparedTx.unsignedTransactionBase64.length} chars base64)
-            </p>
-          </div>
-        )}
+        <SwapEnvelopeCard preparedTx={preparedTx} txSignature={txSignature} />
 
         <div className="mt-4 flex justify-center">
           <AttributionBadge compact />

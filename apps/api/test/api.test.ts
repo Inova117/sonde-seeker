@@ -1261,6 +1261,36 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
     expect(mismatchRes.status).toBe(409);
     expect(((await mismatchRes.json()) as { code: string }).code).toBe('ROUTE_MISMATCH');
 
+    // 2b. Omitted routeFingerprint or tampered sizeSol/slippageBps on bound quote -> 409 ROUTE_MISMATCH
+    const missingFpRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+      }),
+    });
+    expect(missingFpRes.status).toBe(409);
+    expect(((await missingFpRes.json()) as { code: string }).code).toBe('ROUTE_MISMATCH');
+
+    const tamperedSizeRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 2,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+        expectedRouteFingerprint: freshRecord.routeFingerprint,
+      }),
+    });
+    expect(tamperedSizeRes.status).toBe(409);
+    expect(((await tamperedSizeRes.json()) as { code: string }).code).toBe('ROUTE_MISMATCH');
+
     // 3. BLOCK exit verdict (unsellable trap) -> 403 GUARDRAIL_BLOCKED
     const blockedRecord = deps.swapGuardService.registerBoundQuote({
       mint: VALID_MINT,
@@ -1356,7 +1386,7 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
       prioritizationFeeLamports: 1000,
       quoteResponse: sampleBuyQuote,
     });
-    vi.spyOn(deps.solanaRpc, 'simulateTransactionBase64').mockResolvedValue({
+    const simSpy = vi.spyOn(deps.solanaRpc, 'simulateTransactionBase64').mockResolvedValue({
       slot: 478_700_001,
       err: null,
       logs: ['Program JUP6... success'],
@@ -1395,6 +1425,8 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
       }),
     });
     expect(okRes.status).toBe(200);
+    // Must simulate exact signing tx bytes with ORIGINAL blockhash (replaceRecentBlockhash: false)
+    expect(simSpy).toHaveBeenCalledWith(fakeTxBase64, { replaceRecentBlockhash: false });
     const body = (await okRes.json()) as {
       unsignedTransactionBase64: string;
       guardEnvelope: {
@@ -1409,5 +1441,27 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
     expect(body.guardEnvelope.preflightVerified).toBe(true);
     expect(body.guardEnvelope.txMessageHash).toHaveLength(64);
     expect(body.guardEnvelope.envelopeHash).toHaveLength(64);
+
+    // Must hard-block AccountNotFound / InsufficientFunds (never map to ok for wallet signing!)
+    simSpy.mockResolvedValueOnce({
+      slot: 478_700_002,
+      err: 'AccountNotFound',
+      logs: [],
+      unitsConsumed: 0,
+    });
+    const unfundedRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+        expectedRouteFingerprint: freshRecord.routeFingerprint,
+      }),
+    });
+    expect(unfundedRes.status).toBe(403);
+    expect(((await unfundedRes.json()) as { code: string }).code).toBe('PREFLIGHT_REVERTED');
   });
 });

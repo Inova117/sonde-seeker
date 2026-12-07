@@ -90,15 +90,8 @@ export function classifyExitVerdict(analysis: RoundTripAnalysis): SwapGuardEnvel
   return 'ALLOW';
 }
 
-function isFatalTokenPreflightError(err: unknown): string | null {
-  if (err === null || err === undefined) return null;
-  const serialized = typeof err === 'string' ? err : JSON.stringify(err);
-  // Benign payer-funding errors when user previews with a fresh/low-SOL wallet should not mask
-  // token/hook/freeze reverts; fatal program errors (Custom, AccountFrozen, TransferHook) hard-block!
-  if (/InsufficientFundsForRent|AccountNotFound/i.test(serialized)) {
-    return null;
-  }
-  return serialized;
+function serializeSimError(err: unknown): string {
+  return typeof err === 'string' ? err : JSON.stringify(err);
 }
 
 /**
@@ -185,9 +178,26 @@ export class SwapGuardService {
           'Requested outputMint does not match the bound round-trip quote mint.'
         );
       }
+      if (
+        Math.abs(existing.sizeSol - params.sizeSol) > 1e-9 ||
+        existing.slippageBps !== params.slippageBps
+      ) {
+        throw new SwapGuardError(
+          409,
+          'ROUTE_MISMATCH',
+          'Requested sizeSol or slippageBps does not match the bound round-trip quote.'
+        );
+      }
+      if (!params.expectedRouteFingerprint) {
+        throw new SwapGuardError(
+          409,
+          'ROUTE_MISMATCH',
+          'expectedRouteFingerprint is required when preparing a bound quote.'
+        );
+      }
       const recomputedFp = computeRouteFingerprint(existing.buyQuote);
       if (
-        (params.expectedRouteFingerprint && params.expectedRouteFingerprint !== recomputedFp) ||
+        params.expectedRouteFingerprint !== recomputedFp ||
         existing.routeFingerprint !== recomputedFp
       ) {
         throw new SwapGuardError(
@@ -278,27 +288,35 @@ export class SwapGuardService {
     );
     const txMessageHash = sha256Base64Bytes(built.swapTransaction);
 
-    // Run live simulateTransaction on the EXACT serialized bytes for the connected wallet!
+    // Run live simulateTransaction on the EXACT serialized bytes & ORIGINAL blockhash for the connected wallet!
     let preflightSlot: number | null = null;
     let preflightUnitsConsumed: number | null = null;
     let preflightProgramError: string | null = null;
     let preflightVerified = false;
 
     try {
-      const sim = await this.solanaRpc.simulateTransactionBase64(built.swapTransaction);
+      const sim = await this.solanaRpc.simulateTransactionBase64(built.swapTransaction, {
+        replaceRecentBlockhash: false,
+      });
       preflightSlot = sim.slot;
       preflightUnitsConsumed = sim.unitsConsumed;
-      const fatalErr = isFatalTokenPreflightError(sim.err);
-      if (fatalErr) {
+      if (sim.err !== null && sim.err !== undefined) {
+        const errText = serializeSimError(sim.err);
         throw new SwapGuardError(
           403,
           'PREFLIGHT_REVERTED',
-          `Exact-byte simulateTransaction reverted for connected wallet: ${fatalErr}`,
-          { txMessageHash, rpcSlot: sim.slot, unitsConsumed: sim.unitsConsumed }
+          `Exact-byte simulateTransaction (original blockhash) failed for connected wallet: ${errText}`,
+          {
+            txMessageHash,
+            rpcSlot: sim.slot,
+            unitsConsumed: sim.unitsConsumed,
+            preflightVerified: false,
+            simErr: errText,
+          }
         );
       }
-      preflightProgramError = sim.err ? JSON.stringify(sim.err) : null;
-      preflightVerified = sim.err === null;
+      preflightProgramError = null;
+      preflightVerified = true;
     } catch (err) {
       if (err instanceof SwapGuardError) throw err;
       throw new SwapGuardError(

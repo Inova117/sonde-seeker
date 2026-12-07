@@ -132,7 +132,10 @@ export class SolanaRpcClient {
     throw new Error('Solana RPC HTTP 429');
   }
 
-  async simulateTransactionBase64(txBase64: string): Promise<RpcSimulationResult> {
+  async simulateTransactionBase64(
+    txBase64: string,
+    options: { replaceRecentBlockhash?: boolean } = {}
+  ): Promise<RpcSimulationResult> {
     interface RawSimResponse {
       context?: { slot?: number };
       value?: {
@@ -147,7 +150,7 @@ export class SolanaRpcClient {
       {
         encoding: 'base64',
         sigVerify: false,
-        replaceRecentBlockhash: true,
+        replaceRecentBlockhash: options.replaceRecentBlockhash ?? true,
         commitment: 'confirmed',
       },
     ]);
