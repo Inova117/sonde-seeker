@@ -221,24 +221,33 @@ fun WalletMriScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    WalletStatBox("Paper Value", formatUsdCompact(report.totalPaperValueUsd), SondeColors.TextPrimary)
-                    WalletStatBox("Real Liquid Exit", formatUsdCompact(report.totalRealExitValueUsd), SondeColors.Emerald)
+                    WalletStatBox(
+                        "Paper Value",
+                        if (report.usdPricingUnavailable) "USD unavailable" else formatUsdCompact(report.totalPaperValueUsd),
+                        if (report.usdPricingUnavailable) SondeColors.Amber else SondeColors.TextPrimary
+                    )
+                    WalletStatBox(
+                        "Real Liquid Exit",
+                        if (report.usdPricingUnavailable) "${"%.3f".format(report.nativeSolBalance)} SOL+" else formatUsdCompact(report.totalRealExitValueUsd),
+                        SondeColors.Emerald
+                    )
                     WalletStatBox(
                         "Hidden Haircut",
-                        "-${"%.2f".format(report.portfolioHaircutPct)}%",
+                        if (report.usdPricingUnavailable) "USD unavail" else "-${"%.2f".format(report.portfolioHaircutPct)}%",
                         if (report.portfolioHaircutPct > 5.0) SondeColors.Crimson else SondeColors.Amber
                     )
                 }
 
-                if (report.scannedTokenAccounts < report.totalTokenAccounts || report.unpricedCount > 0 || report.unquotedExitCount > 0) {
+                if (report.usdPricingUnavailable || report.scannedTokenAccounts < report.totalTokenAccounts || report.unpricedCount > 0 || report.unquotedExitCount > 0) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(SondeColors.Amber.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
+                        val usdNote = if (report.usdPricingUnavailable) "SOL/USD price unavailable (showing SOL values). " else ""
                         Text(
-                            text = "Partial Coverage: scanned ${report.scannedTokenAccounts}/${report.totalTokenAccounts} token accounts · ${report.unpricedCount} unpriced · ${report.unquotedExitCount} unquoted (excluded from haircut totals rather than counted as $0).",
+                            text = "${usdNote}Partial Coverage: scanned ${report.scannedTokenAccounts}/${report.totalTokenAccounts} token accounts · ${report.unpricedCount} unpriced · ${report.unquotedExitCount} unquoted.",
                             color = SondeColors.Amber,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
@@ -297,8 +306,13 @@ fun WalletMriScreen(
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
+                        val exitLabel = when {
+                            pos.realExitValueUsd != null -> "Exit ${formatUsdCompact(pos.realExitValueUsd)}"
+                            pos.realExitSolReturned != null -> "Exit ${"%.4f".format(pos.realExitSolReturned)} SOL"
+                            else -> "Exit Unquoted"
+                        }
                         Text(
-                            text = pos.realExitValueUsd?.let { "Exit ${formatUsdCompact(it)}" } ?: "Exit Unquoted",
+                            text = exitLabel,
                             color = SondeColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,

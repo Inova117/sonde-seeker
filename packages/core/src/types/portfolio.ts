@@ -19,7 +19,7 @@ export interface WalletPositionMri {
   tokenStandard: 'spl-token' | 'token-2022';
   uiAmount: number;
   priceUsd: number | null;
-  paperValueUsd: number;
+  paperValueUsd: number | null;
   realExitValueUsd: number | null;
   exitSolReturned: number | null;
   exitHaircutPct: number | null;

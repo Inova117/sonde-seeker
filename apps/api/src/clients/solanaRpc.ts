@@ -341,6 +341,7 @@ export class SolanaRpcClient {
   async getWalletTokenHoldings(ownerAddress: string): Promise<{
     slot: number | null;
     nativeSolBalance: number;
+    rawTokenAccountCount: number;
     holdings: WalletTokenBalance[];
   }> {
     return this.cache.getOrLoad(`sol:wallet:${ownerAddress}`, 20_000, 90_000, async () => {
@@ -349,25 +350,27 @@ export class SolanaRpcClient {
         value?: number;
       }
 
+      // Propagate RPC program-query failures honestly (NEVER swallow into empty arrays!)
       const [balRes, splRes, t22Res] = await Promise.all([
         this.rpcCall<BalanceRes>('getBalance', [ownerAddress, { commitment: 'confirmed' }]),
         this.rpcCall<TokenAccountsRpcResult>('getTokenAccountsByOwner', [
           ownerAddress,
           { programId: SPL_TOKEN_PROGRAM_ID },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
-        ]).catch(() => ({ value: [] }) as TokenAccountsRpcResult),
+        ]),
         this.rpcCall<TokenAccountsRpcResult>('getTokenAccountsByOwner', [
           ownerAddress,
           { programId: TOKEN_2022_PROGRAM_ID },
           { encoding: 'jsonParsed', commitment: 'confirmed' },
-        ]).catch(() => ({ value: [] }) as TokenAccountsRpcResult),
+        ]),
       ]);
 
       const slot = balRes.context?.slot ?? splRes.context?.slot ?? t22Res.context?.slot ?? null;
       const nativeSolBalance = (balRes.value ?? 0) / 1_000_000_000;
+      const rawTokenAccountCount = (splRes.value?.length ?? 0) + (t22Res.value?.length ?? 0);
       const holdings = aggregateWalletHoldings(splRes, t22Res);
 
-      return { slot, nativeSolBalance, holdings };
+      return { slot, nativeSolBalance, rawTokenAccountCount, holdings };
     });
   }
 }

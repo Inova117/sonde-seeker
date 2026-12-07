@@ -25,6 +25,7 @@ import app.sonde.seeker.data.SondeRepository
 import app.sonde.seeker.data.WatchedMint
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 object SentinelWatchlistStore {
@@ -74,6 +75,7 @@ object SentinelWatchlistStore {
             symbol = symbol,
             positionSizeSol = positionSizeSol.coerceAtLeast(0.05),
             maxLossPct = maxLossPct,
+            watchRevision = UUID.randomUUID().toString(),
             lastLossPct = existing?.lastLossPct,
             lastCheckedAtMs = existing?.lastCheckedAtMs ?: 0L,
             alertTriggered = existing?.alertTriggered ?: false,
@@ -91,20 +93,22 @@ object SentinelWatchlistStore {
     }
 
     /**
-     * Atomically verifies under lock that the watched mint STILL exists with the SAME
-     * configured `positionSizeSol` and `maxLossPct` that were scanned. If the user edited
-     * or removed the item while the scan was in flight, discards the stale scan result and
-     * returns `false` so no stale state is written and no stale notification is fired!
+     * Atomically verifies under lock that the watched mint STILL exists with the EXACT
+     * `watchRevision` (unique per add/edit!), `positionSizeSol`, and `maxLossPct` that were
+     * scanned. Removing and re-adding a mint with identical settings generates a new
+     * `watchRevision`, guaranteeing stale in-flight scan results are discarded!
      */
     fun mergeIfUnchanged(
         context: Context,
         expectedMint: String,
+        expectedRevision: String,
         expectedPositionSizeSol: Double,
         expectedMaxLossPct: Double,
         transform: (WatchedMint) -> WatchedMint
     ): Boolean = mergeIfUnchangedAndNotify(
         context = context,
         expectedMint = expectedMint,
+        expectedRevision = expectedRevision,
         expectedPositionSizeSol = expectedPositionSizeSol,
         expectedMaxLossPct = expectedMaxLossPct,
         transform = transform,
@@ -114,6 +118,7 @@ object SentinelWatchlistStore {
     fun mergeIfUnchangedAndNotify(
         context: Context,
         expectedMint: String,
+        expectedRevision: String,
         expectedPositionSizeSol: Double,
         expectedMaxLossPct: Double,
         transform: (WatchedMint) -> WatchedMint,
@@ -121,7 +126,11 @@ object SentinelWatchlistStore {
     ): Boolean = synchronized(storeLock) {
         val current = load(context)
         val liveItem = current.firstOrNull { it.mint == expectedMint } ?: return@synchronized false
-        if (liveItem.positionSizeSol != expectedPositionSizeSol || liveItem.maxLossPct != expectedMaxLossPct) {
+        if (
+            liveItem.watchRevision != expectedRevision ||
+            liveItem.positionSizeSol != expectedPositionSizeSol ||
+            liveItem.maxLossPct != expectedMaxLossPct
+        ) {
             return@synchronized false
         }
         val updated = current.map { item ->
@@ -153,10 +162,11 @@ class SentinelExitDepthWorker(
 
             if (probe.errorKind == "upstream_error") {
                 upstreamFailureCount++
-                // Preserve last verified loss & alert state during upstream outages; discard if user edited item
+                // Preserve last verified loss & alert state during upstream outages; discard if revision changed
                 SentinelWatchlistStore.mergeIfUnchanged(
                     context = applicationContext,
                     expectedMint = item.mint,
+                    expectedRevision = item.watchRevision,
                     expectedPositionSizeSol = item.positionSizeSol,
                     expectedMaxLossPct = item.maxLossPct
                 ) { latest ->
@@ -177,6 +187,7 @@ class SentinelExitDepthWorker(
                 SentinelWatchlistStore.mergeIfUnchanged(
                     context = applicationContext,
                     expectedMint = item.mint,
+                    expectedRevision = item.watchRevision,
                     expectedPositionSizeSol = item.positionSizeSol,
                     expectedMaxLossPct = item.maxLossPct
                 ) { latest ->
@@ -198,11 +209,11 @@ class SentinelExitDepthWorker(
                 else -> "Exit depth verified healthy at ${probeSizeSol} SOL (${"%.2f%%".format(probe.roundTripLossPct!!)})."
             }
 
-            // Re-read, validate, save, AND dispatch notification atomically under storeLock
-            // so edited or removed items can NEVER trigger a stale notification!
+            // Re-read, validate watchRevision, save, AND dispatch notification atomically under storeLock!
             SentinelWatchlistStore.mergeIfUnchangedAndNotify(
                 context = applicationContext,
                 expectedMint = item.mint,
+                expectedRevision = item.watchRevision,
                 expectedPositionSizeSol = item.positionSizeSol,
                 expectedMaxLossPct = item.maxLossPct,
                 transform = { latest ->

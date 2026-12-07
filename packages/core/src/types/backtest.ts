@@ -2,6 +2,7 @@ import type { SurvivalVerdict } from './analysis.js';
 
 export type ObservedHazardReason =
   | 'unsellable_no_route'
+  | 'no_buy_or_sell_route_unpriced'
   | 'exit_cliff_1sol_ge_5pct'
   | 'exit_cliff_10sol_ge_20pct'
   | 'destructive_token2022_tlv'

@@ -195,9 +195,10 @@ fun SentinelScreen(
                             item.alertMessage.contains("EVIDENCE_UNAVAILABLE", ignoreCase = true) ||
                                 item.alertMessage.contains("upstream", ignoreCase = true) ||
                                 item.alertMessage.contains("retry", ignoreCase = true)
+                        // Check EVIDENCE_UNAVAILABLE / upstream BEFORE breach status so missing evidence ALWAYS renders amber!
                         val msgColor = when {
-                            item.alertTriggered -> SondeColors.Crimson
                             isUnavailableOrRetry -> SondeColors.Amber
+                            item.alertTriggered -> SondeColors.Crimson
                             else -> SondeColors.Emerald
                         }
                         Text(

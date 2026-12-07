@@ -462,6 +462,7 @@ object SondeRepository {
                     uiAmount = p["uiAmount"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                     paperValueUsd = paper,
                     realExitValueUsd = real,
+                    realExitSolReturned = p["exitSolReturned"]?.jsonPrimitive?.doubleOrNull,
                     haircutPct = haircut,
                     status = riskLevel
                 )
@@ -480,9 +481,10 @@ object SondeRepository {
                 walletAddress = walletAddress,
                 solanaSlot = root["solanaSlot"]?.jsonPrimitive?.longOrNull,
                 nativeSolBalance = root["nativeSolBalance"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                nativeSolValueUsd = root["nativeSolValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                totalPaperValueUsd = root["totalPaperValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
-                totalRealExitValueUsd = root["totalRealExitValueUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                nativeSolValueUsd = root["nativeSolValueUsd"]?.jsonPrimitive?.doubleOrNull,
+                totalPaperValueUsd = root["totalPaperValueUsd"]?.jsonPrimitive?.doubleOrNull,
+                totalRealExitValueUsd = root["totalRealExitValueUsd"]?.jsonPrimitive?.doubleOrNull,
+                usdPricingUnavailable = root["solPriceUsd"]?.jsonPrimitive?.doubleOrNull == null,
                 portfolioHaircutPct = root["portfolioHaircutPct"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                 hiddenExitHaircutUsd = root["hiddenExitHaircutUsd"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                 healthScore = root["portfolioHealthScore"]?.jsonPrimitive?.intOrNull ?: 50,
@@ -499,14 +501,16 @@ object SondeRepository {
     }
 
     private suspend fun fetchWalletMriDirectOnDevice(walletAddress: String): WalletMriReportModel = coroutineScope {
-        val solPriceDeferred = async { fetchCoinGeckoTokenMeta(WSOL_MINT).priceUsd ?: 60.0 }
+        // NEVER substitute a hardcoded $60 SOL price when live SOL/USD is unavailable!
+        val solPriceDeferred = async { fetchCoinGeckoTokenMeta(WSOL_MINT).priceUsd }
         val balDeferred = async { fetchSolBalanceWithSlot(walletAddress) }
         val splDeferred = async { fetchTokenHoldingsByProgram(walletAddress, BinaryTlvDecoder.SPL_TOKEN_PROGRAM_ID, "spl-token") }
         val t22Deferred = async { fetchTokenHoldingsByProgram(walletAddress, BinaryTlvDecoder.TOKEN_2022_PROGRAM_ID, "token-2022") }
 
-        val solPriceUsd = solPriceDeferred.await()
+        val solPriceUsd: Double? = solPriceDeferred.await()?.takeIf { it > 0.0 }
+        val usdUnavailable = solPriceUsd == null
         val (slot, solBal) = balDeferred.await()
-        val nativeSolUsd = solBal * solPriceUsd
+        val nativeSolUsd: Double? = solPriceUsd?.let { solBal * it }
         val allDiscovered = splDeferred.await() + t22Deferred.await()
         val maxOnDeviceBatch = 15
         val toEvaluate = allDiscovered.take(maxOnDeviceBatch)
@@ -516,12 +520,17 @@ object SondeRepository {
                 val meta = fetchCoinGeckoTokenMeta(raw.mint)
                 val paperUsd: Double? = meta.priceUsd?.let { it * raw.uiAmount }
                 val sellQuote = requestJupiterQuote(raw.mint, WSOL_MINT, raw.amountRaw, 200)
-                val realUsd: Double? = when {
+                val realSolReturned: Double? = when {
                     sellQuote.outAmount != null -> sellQuote.outAmount.toLongOrNull()?.let { lamports ->
-                        (lamports.toDouble() / LAMPORTS_PER_SOL.toDouble()) * solPriceUsd
+                        lamports.toDouble() / LAMPORTS_PER_SOL.toDouble()
                     }
                     sellQuote.errorKind == "no_route" -> 0.0
-                    else -> null // upstream_error: explicitly unquoted, NEVER treat as $0.00!
+                    else -> null
+                }
+                val realUsd: Double? = when {
+                    realSolReturned != null && solPriceUsd != null -> realSolReturned * solPriceUsd
+                    sellQuote.errorKind == "no_route" -> 0.0
+                    else -> null
                 }
 
                 val haircutPct: Double? = when {
@@ -534,9 +543,9 @@ object SondeRepository {
                 val status = when {
                     sellQuote.errorKind == "upstream_error" -> "unquoted"
                     sellQuote.errorKind == "no_route" -> "illiquid"
-                    paperUsd == null && realUsd != null -> "unpriced"
+                    paperUsd == null && realSolReturned != null -> "unpriced"
                     (haircutPct ?: 0.0) >= 25.0 -> "hazard"
-                    realUsd != null -> "clean"
+                    realSolReturned != null -> "clean"
                     else -> "unquoted"
                 }
                 WalletPositionItem(
@@ -546,21 +555,22 @@ object SondeRepository {
                     uiAmount = raw.uiAmount,
                     paperValueUsd = paperUsd,
                     realExitValueUsd = realUsd,
+                    realExitSolReturned = realSolReturned,
                     haircutPct = haircutPct,
                     status = status
                 )
             }
-        }.awaitAll().sortedByDescending { max(it.paperValueUsd ?: 0.0, it.realExitValueUsd ?: 0.0) }
+        }.awaitAll().sortedByDescending { max(it.paperValueUsd ?: 0.0, it.realExitValueUsd ?: it.realExitSolReturned ?: 0.0) }
 
         val pricedPositions = evaluated.filter { it.paperValueUsd != null && it.realExitValueUsd != null }
-        val totalPaper = nativeSolUsd + pricedPositions.sumOf { it.paperValueUsd ?: 0.0 }
-        val totalReal = nativeSolUsd + pricedPositions.sumOf { it.realExitValueUsd ?: 0.0 }
-        val hiddenUsd = max(0.0, totalPaper - totalReal)
-        val portfolioHaircutPct = if (totalPaper > 0.01) (hiddenUsd / totalPaper) * 100.0 else 0.0
+        val totalPaper: Double? = nativeSolUsd?.let { it + pricedPositions.sumOf { p -> p.paperValueUsd ?: 0.0 } }
+        val totalReal: Double? = nativeSolUsd?.let { it + pricedPositions.sumOf { p -> p.realExitValueUsd ?: 0.0 } }
+        val hiddenUsd = if (totalPaper != null && totalReal != null) max(0.0, totalPaper - totalReal) else 0.0
+        val portfolioHaircutPct = if (totalPaper != null && totalPaper > 0.01) (hiddenUsd / totalPaper) * 100.0 else 0.0
         val illiquidCount = evaluated.count { it.status == "illiquid" }
         val toxicCount = evaluated.count { it.status == "toxic" }
         val unpricedCount = evaluated.count { it.paperValueUsd == null }
-        val unquotedExitCount = evaluated.count { it.realExitValueUsd == null }
+        val unquotedExitCount = evaluated.count { it.realExitSolReturned == null }
         val health = max(0, min(100, (100 - portfolioHaircutPct * 1.6 - toxicCount * 15 - illiquidCount * 3).roundToInt()))
 
         WalletMriReportModel(
@@ -570,6 +580,7 @@ object SondeRepository {
             nativeSolValueUsd = nativeSolUsd,
             totalPaperValueUsd = totalPaper,
             totalRealExitValueUsd = totalReal,
+            usdPricingUnavailable = usdUnavailable,
             portfolioHaircutPct = portfolioHaircutPct,
             hiddenExitHaircutUsd = hiddenUsd,
             healthScore = health,
@@ -938,17 +949,21 @@ object SondeRepository {
                 else -> sim.status
             }
 
-            // Verify quote slippageBps matches the exact slippageBps sent to Jupiter /swap
+            // Fail-closed: REQUIRE valid numeric slippageBps directly from Jupiter's quote response
+            // (NEVER fall back to requested slippageBps if missing or unparseable!)
             val quoteSlippageBps = buy.rawJson["slippageBps"]?.jsonPrimitive?.intOrNull
-            if (quoteSlippageBps != null && quoteSlippageBps != slippageBps) {
+                ?: error("503 QUOTE_MALFORMED: Jupiter quote response missing valid slippageBps; refusing signing.")
+            if (quoteSlippageBps !in 0..10_000 || quoteSlippageBps != slippageBps) {
                 error("409 ROUTE_MISMATCH: Jupiter quote slippageBps ($quoteSlippageBps) differs from requested ($slippageBps).")
             }
 
-            // Compute Slippage-Protected Floor directly from outAmount & exact slippageBps sent to Jupiter /swap
-            val slippageProtectedFloorRaw = buy.outAmount.toBigIntegerOrNull()?.let { outBig ->
-                val keepBps = (10_000L - slippageBps.toLong()).coerceAtLeast(0L)
-                outBig.multiply(keepBps.toBigInteger()).divide(10_000L.toBigInteger()).toString()
-            } ?: buy.outAmount
+            // Compute Slippage-Protected Floor strictly from quote outAmount & verified quoteSlippageBps
+            val outBig = buy.outAmount.toBigIntegerOrNull()
+                ?: error("503 QUOTE_MALFORMED: Jupiter quote outAmount is unparseable.")
+            val keepBps = (10_000L - quoteSlippageBps.toLong()).coerceAtLeast(0L)
+            val slippageProtectedFloorRaw = outBig.multiply(keepBps.toBigInteger())
+                .divide(10_000L.toBigInteger())
+                .toString()
 
             SwapGuardEnvelopeModel(
                 quoteId = UUID.randomUUID().toString(),
@@ -957,7 +972,7 @@ object SondeRepository {
                 inputAmountLamports = inputLamports,
                 expectedOutAmountRaw = buy.outAmount,
                 minOutputAmountRaw = slippageProtectedFloorRaw,
-                slippageBps = slippageBps,
+                slippageBps = quoteSlippageBps,
                 routeFingerprint = routeFingerprint,
                 routeHops = routeHops,
                 quoteExpiresAtMs = quoteExpiresAtMs,

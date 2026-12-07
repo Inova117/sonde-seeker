@@ -24,7 +24,7 @@ export interface PortfolioAggregationInput {
  * Token-2022 dangerous extensions, and on-chain authorities.
  */
 export function classifyWalletPositionRisk(params: {
-  paperValueUsd: number;
+  paperValueUsd: number | null;
   realExitValueUsd: number | null;
   sellable: boolean;
   mintAuthorityActive: boolean | null;
@@ -40,7 +40,7 @@ export function classifyWalletPositionRisk(params: {
   const reasons: string[] = [];
   let exitHaircutPct: number | null = null;
 
-  if (params.paperValueUsd > 0 && params.realExitValueUsd !== null) {
+  if (params.paperValueUsd !== null && params.paperValueUsd > 0 && params.realExitValueUsd !== null) {
     const raw = (1 - params.realExitValueUsd / params.paperValueUsd) * 100;
     exitHaircutPct = Number(clamp(raw, 0, 100).toFixed(2));
   }
@@ -60,7 +60,7 @@ export function classifyWalletPositionRisk(params: {
     reasons.push('Token-2022 Non-Transferable (locked)');
   }
   if (!params.sellable) {
-    if (params.paperValueUsd >= 1) {
+    if (params.paperValueUsd !== null && params.paperValueUsd >= 1) {
       elevate('toxic');
       reasons.push('No live Jupiter exit route to SOL (unsellable)');
     } else {
@@ -116,13 +116,13 @@ export function aggregateWalletPortfolioMri(
   let unpricedCount = 0;
 
   for (const pos of input.positions) {
-    const isUnpriced = pos.priceUsd === null && pos.paperValueUsd <= 0;
+    const isUnpriced = pos.paperValueUsd === null || (pos.priceUsd === null && pos.paperValueUsd <= 0);
     if (isUnpriced) {
       unpricedCount += 1;
     }
 
     const paper =
-      !isUnpriced && Number.isFinite(pos.paperValueUsd) && pos.paperValueUsd > 0
+      !isUnpriced && pos.paperValueUsd !== null && Number.isFinite(pos.paperValueUsd) && pos.paperValueUsd > 0
         ? pos.paperValueUsd
         : 0;
     const exit =
@@ -159,7 +159,9 @@ export function aggregateWalletPortfolioMri(
   }
   const portfolioHealthScore = Math.round(clamp(health, 0, 100));
 
-  const sortedPositions = [...input.positions].sort((a, b) => b.paperValueUsd - a.paperValueUsd);
+  const sortedPositions = [...input.positions].sort(
+    (a, b) => (b.paperValueUsd ?? -1) - (a.paperValueUsd ?? -1)
+  );
 
   return {
     address: input.address,

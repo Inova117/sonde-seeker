@@ -44,11 +44,13 @@ export class WalletMriService {
       .map((h) => {
         const meta = cgMetaMap.get(h.mint);
         const priceUsd = h.mint === SOL_MINT ? solPriceUsd : (meta?.priceUsd ?? null);
-        const paperValueUsd = priceUsd !== null ? h.uiAmount * priceUsd : 0;
+        const paperValueUsd = priceUsd !== null ? h.uiAmount * priceUsd : null;
         return { holding: h, meta, priceUsd, paperValueUsd };
       })
       .sort((a, b) => {
-        if (b.paperValueUsd !== a.paperValueUsd) return b.paperValueUsd - a.paperValueUsd;
+        const aVal = a.paperValueUsd ?? -1;
+        const bVal = b.paperValueUsd ?? -1;
+        if (bVal !== aVal) return bVal - aVal;
         return b.holding.uiAmount - a.holding.uiAmount;
       })
       .slice(0, maxPositions);
@@ -86,9 +88,9 @@ export class WalletMriService {
         const realExitValueUsd =
           exitSolReturned !== null ? Number((exitSolReturned * solPriceUsd).toFixed(2)) : null;
 
-        // Do NOT impute missing spot prices to $0 or fabricate paper value; leave priceUsd=null when unpriced
-        const effectivePaperUsd =
-          priceUsd !== null && paperValueUsd > 0 ? Number(paperValueUsd.toFixed(2)) : 0;
+        // Serialize missing paper value as null (NEVER 0!)
+        const effectivePaperUsd: number | null =
+          priceUsd !== null && paperValueUsd !== null ? Number(paperValueUsd.toFixed(2)) : null;
         const effectivePriceUsd = priceUsd;
 
         const mintAuthorityActive = mintState.verified ? mintState.mintAuthority !== null : null;
@@ -143,7 +145,7 @@ export class WalletMriService {
       solanaSlot: walletData.slot,
       solPriceUsd,
       nativeSolBalance: walletData.nativeSolBalance,
-      totalSplAccountCount: walletData.holdings.length,
+      totalSplAccountCount: walletData.rawTokenAccountCount ?? walletData.holdings.length,
       positions,
     });
   }

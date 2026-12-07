@@ -306,7 +306,9 @@ export function WalletView({
                           : 'Unsellable'}
                       </div>
                       <div className="font-mono-num text-[10px] text-[#98989F]">
-                        Paper {formatCompactUsd(pos.paperValueUsd)}
+                        {pos.paperValueUsd !== null
+                          ? `Paper ${formatCompactUsd(pos.paperValueUsd)}`
+                          : 'Paper Unpriced'}
                         {pos.exitHaircutPct !== null && pos.exitHaircutPct > 0.5 && (
                           <span className="ml-1 text-[#F59E0B]">
                             (-{pos.exitHaircutPct.toFixed(1)}%)
