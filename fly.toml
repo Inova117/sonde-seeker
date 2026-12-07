@@ -1,0 +1,39 @@
+# Fly.io 1-click deployment manifest for SONDE (Unified API + Mobile Terminal + SQLite WAL)
+app = "sonde-solana-seeker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8787"
+  HOST = "0.0.0.0"
+  SONDE_DB_PATH = "/app/data/sonde.sqlite"
+  COINGECKO_API_TIER = "public"
+  SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com"
+  JUPITER_API_BASE_URL = "https://lite-api.jup.ag/swap/v1"
+
+[mounts]
+  source = "sonde_data"
+  destination = "/app/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "20s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/api/ready"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

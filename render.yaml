@@ -1,0 +1,30 @@
+# Render Blueprint 1-click deployment manifest for SONDE (API + Mobile Terminal + SQLite WAL)
+services:
+  - type: web
+    name: sonde-solana-seeker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: ohio
+    healthCheckPath: /api/ready
+    disk:
+      name: sonde-sqlite-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8787"
+      - key: HOST
+        value: 0.0.0.0
+      - key: SONDE_DB_PATH
+        value: /app/data/sonde.sqlite
+      - key: COINGECKO_API_TIER
+        value: public
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: JUPITER_API_BASE_URL
+        value: https://lite-api.jup.ag/swap/v1
