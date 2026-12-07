@@ -1,6 +1,6 @@
 import type { SentinelAnomalyAlert } from '@sonde/core';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
-import { formatTimeAgo } from '../lib/format.js';
+import { formatTimeAgo, sanitizeDisplayTicker } from '../lib/format.js';
 
 interface SentinelAlertsCardProps {
   alerts: SentinelAnomalyAlert[];
@@ -41,7 +41,7 @@ export function SentinelAlertsCard({ alerts, onSelectMint }: SentinelAlertsCardP
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-xs font-semibold text-[#FAFAFA]">
-                    {al.symbol} · {al.title}
+                    {sanitizeDisplayTicker(al.symbol, al.mint)} · {al.title}
                   </span>
                   <span className="shrink-0 font-mono-num text-[10px] text-[#98989F]">
                     {formatTimeAgo(al.createdAt)}

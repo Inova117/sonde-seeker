@@ -1,5 +1,11 @@
 import type { PoolSummary, RadarItem } from '@sonde/core';
-import { formatAgeHours, formatCompactUsd, formatSignedPct, formatUsdPrice } from '../lib/format.js';
+import {
+  formatAgeHours,
+  formatCompactUsd,
+  formatSignedPct,
+  formatUsdPrice,
+  sanitizeDisplayTicker,
+} from '../lib/format.js';
 import { TokenAvatar } from './TokenAvatar.js';
 
 interface TokenRowProps {
@@ -60,6 +66,7 @@ function MiniTrendSparkline({
 
 export function TokenRow({ item, onSelect }: TokenRowProps) {
   const { pool, poolAgeHours, turnover24h } = item;
+  const displaySymbol = sanitizeDisplayTicker(pool.baseSymbol, pool.baseMint);
   const change = pool.priceChange24hPct ?? pool.priceChange1hPct;
   const isPos = change === null || change >= 0;
 
@@ -84,13 +91,13 @@ export function TokenRow({ item, onSelect }: TokenRowProps) {
       className="flex min-h-[64px] w-full items-center gap-3 border-b border-white/[0.06] px-4 py-3 text-left transition-colors active:bg-white/[0.04] hover:bg-white/[0.025]"
     >
       {/* 36px resilient zero-broken-image avatar */}
-      <TokenAvatar symbol={pool.baseSymbol} imageUrl={pool.baseImageUrl} size="md" />
+      <TokenAvatar symbol={displaySymbol} imageUrl={pool.baseImageUrl} size="md" />
 
       {/* Left: Symbol + single clean metadata line */}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="truncate text-[15px] font-semibold tracking-tight text-[#FAFAFA]">
-            {pool.baseSymbol}
+            {displaySymbol}
           </span>
           {signalText && (
             <span className={`shrink-0 font-mono-num text-[10px] font-medium ${signalClass}`}>

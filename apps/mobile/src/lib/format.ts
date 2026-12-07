@@ -76,3 +76,22 @@ export function formatTimeAgo(iso: string): string {
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
+
+const EXPLICIT_TICKER_RE =
+  /(p[e=3]n[i1!]s|f[u*]ck|sh[i1!]t|c[u*]nt|d[i1!]ck|c[o0]ck|p[o0]rn|n[i1!]gg|wh[o0]re|sl[u*]t|b[i1!]tch)/i;
+
+/**
+ * Display-only ticker sanitizer for UI feeds/demos. Never alters underlying
+ * Solana mint addresses or on-chain telemetry; masks explicit profanity in live
+ * memecoin symbols so mobile views remain safe for institutional & judge demos.
+ */
+export function sanitizeDisplayTicker(raw: string | null | undefined, fallbackMint?: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) {
+    return fallbackMint ? `${fallbackMint.slice(0, 4).toUpperCase()}…` : 'TOKEN';
+  }
+  if (EXPLICIT_TICKER_RE.test(trimmed)) {
+    return fallbackMint ? `SPL-${fallbackMint.slice(0, 4).toUpperCase()}` : `${trimmed[0]}***`;
+  }
+  return trimmed;
+}

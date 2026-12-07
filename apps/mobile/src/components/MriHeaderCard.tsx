@@ -1,5 +1,11 @@
 import type { TokenMriReport } from '@sonde/core';
-import { formatCompactUsd, formatSignedPct, formatTimeAgo, formatUsdPrice } from '../lib/format.js';
+import {
+  formatCompactUsd,
+  formatSignedPct,
+  formatTimeAgo,
+  formatUsdPrice,
+  sanitizeDisplayTicker,
+} from '../lib/format.js';
 import { AttributionBadge } from './AttributionBadge.js';
 import { TokenAvatar } from './TokenAvatar.js';
 
@@ -17,6 +23,7 @@ const VERDICT_META = {
 
 export function MriHeaderCard({ report, onOpenProofCard }: MriHeaderCardProps) {
   const verdict = VERDICT_META[report.survival.verdict];
+  const displaySymbol = sanitizeDisplayTicker(report.token.symbol, report.mint);
   const circumference = 2 * Math.PI * 26;
   const dashOffset = circumference * (1 - report.survival.score / 100);
   const change24h = report.primaryPool?.priceChange24hPct ?? null;
@@ -25,12 +32,12 @@ export function MriHeaderCard({ report, onOpenProofCard }: MriHeaderCardProps) {
     <div className="rounded-2xl border border-white/[0.07] bg-[#0E0E10] p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <TokenAvatar symbol={report.token.symbol} imageUrl={report.token.imageUrl} size="lg" />
+          <TokenAvatar symbol={displaySymbol} imageUrl={report.token.imageUrl} size="lg" />
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="truncate text-[18px] font-bold tracking-tight text-[#FAFAFA]">
-                {report.token.symbol}
+                {displaySymbol}
               </h2>
               <span className={`font-mono-num text-[11px] font-semibold uppercase ${verdict.text}`}>
                 {verdict.label}

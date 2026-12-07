@@ -7,6 +7,7 @@ import type { ConnectedWallet } from '../lib/mwa.js';
 import { extractSolanaMintFromInput } from '../lib/solanaAddress.js';
 import { triggerHaptic } from '../lib/seeker.js';
 import { AttributionBadge } from '../components/AttributionBadge.js';
+import { FeaturedProbesStrip } from '../components/FeaturedProbesStrip.js';
 import { TokenRow } from '../components/TokenRow.js';
 
 interface RadarViewProps {
@@ -217,6 +218,12 @@ export function RadarView({
               )}
             </div>
           </div>
+
+          {/* 30-Second Judge Comparison: 1-tap Solana Mainnet archetypes */}
+          <FeaturedProbesStrip
+            onSelectMint={(mint) => onSelectMint(mint)}
+            onLaunchWalletMri={(addr) => onLaunchWalletMri(addr)}
+          />
 
           {/* Segmented control + Refresh */}
           <div className="mt-4 flex items-center justify-between gap-2">
