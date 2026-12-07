@@ -191,9 +191,18 @@ fun SentinelScreen(
                     }
 
                     if (item.alertMessage.isNotBlank()) {
+                        val isUnavailableOrRetry =
+                            item.alertMessage.contains("EVIDENCE_UNAVAILABLE", ignoreCase = true) ||
+                                item.alertMessage.contains("upstream", ignoreCase = true) ||
+                                item.alertMessage.contains("retry", ignoreCase = true)
+                        val msgColor = when {
+                            item.alertTriggered -> SondeColors.Crimson
+                            isUnavailableOrRetry -> SondeColors.Amber
+                            else -> SondeColors.Emerald
+                        }
                         Text(
                             text = item.alertMessage,
-                            color = if (item.alertTriggered) SondeColors.Crimson else SondeColors.Emerald,
+                            color = msgColor,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace
                         )

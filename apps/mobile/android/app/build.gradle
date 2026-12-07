@@ -5,7 +5,9 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
-def sondeApiBase = (project.findProperty('SONDE_API_BASE') ?: System.getenv('SONDE_API_BASE') ?: 'https://sonde-seeker-api.fly.dev').toString().trim()
+// Default empty "" activates direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain API
+// with zero NXDOMAIN DNS failures; optionally pass -PSONDE_API_BASE=https://your-sonde-backend.example
+def sondeApiBase = (project.findProperty('SONDE_API_BASE') ?: System.getenv('SONDE_API_BASE') ?: '').toString().trim()
 def releaseStoreFile = file(System.getenv('SONDE_KEYSTORE_PATH') ?: 'sonde-release.jks')
 def releaseStorePassword = System.getenv('SONDE_KEYSTORE_PASSWORD') ?: 'sonde-seeker-release-2026'
 def releaseKeyAlias = System.getenv('SONDE_KEY_ALIAS') ?: 'sonde-release'

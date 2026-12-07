@@ -299,8 +299,8 @@ fun SwapGuardSheet(
                     ConsentRow("Output Mint", shortAddress(env.mint, 6, 6))
                     ConsentRow("Input Amount", "$sizeSol SOL (${env.inputAmountLamports} lamports)")
                     ConsentRow(
-                        "Effective Min Out",
-                        "${env.minOutputAmountRaw} raw (${"%.2f".format(env.slippageBps / 100.0)}% Jupiter /swap cap)"
+                        "Slippage-Protected Floor",
+                        "${env.minOutputAmountRaw} raw (${"%.2f".format(env.slippageBps / 100.0)}% slippageBps sent to /swap)"
                     )
                     ConsentRow("Round-Trip Loss", env.roundTripLossPct?.let { "-${"%.2f".format(it)}%" } ?: "—")
                     ConsentRow("Simulation", "${env.preflightStatus} (orig blockhash)")

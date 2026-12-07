@@ -102,6 +102,22 @@ object SentinelWatchlistStore {
         expectedPositionSizeSol: Double,
         expectedMaxLossPct: Double,
         transform: (WatchedMint) -> WatchedMint
+    ): Boolean = mergeIfUnchangedAndNotify(
+        context = context,
+        expectedMint = expectedMint,
+        expectedPositionSizeSol = expectedPositionSizeSol,
+        expectedMaxLossPct = expectedMaxLossPct,
+        transform = transform,
+        onCommitted = {}
+    )
+
+    fun mergeIfUnchangedAndNotify(
+        context: Context,
+        expectedMint: String,
+        expectedPositionSizeSol: Double,
+        expectedMaxLossPct: Double,
+        transform: (WatchedMint) -> WatchedMint,
+        onCommitted: () -> Unit
     ): Boolean = synchronized(storeLock) {
         val current = load(context)
         val liveItem = current.firstOrNull { it.mint == expectedMint } ?: return@synchronized false
@@ -112,6 +128,7 @@ object SentinelWatchlistStore {
             if (item.mint == expectedMint) transform(item) else item
         }
         saveLocked(context, updated)
+        onCommitted()
         true
     }
 }
@@ -181,29 +198,32 @@ class SentinelExitDepthWorker(
                 else -> "Exit depth verified healthy at ${probeSizeSol} SOL (${"%.2f%%".format(probe.roundTripLossPct!!)})."
             }
 
-            // Re-read & validate under lock BEFORE alerting/saving; discard if user edited/removed mint!
-            val committed = SentinelWatchlistStore.mergeIfUnchanged(
+            // Re-read, validate, save, AND dispatch notification atomically under storeLock
+            // so edited or removed items can NEVER trigger a stale notification!
+            SentinelWatchlistStore.mergeIfUnchangedAndNotify(
                 context = applicationContext,
                 expectedMint = item.mint,
                 expectedPositionSizeSol = item.positionSizeSol,
-                expectedMaxLossPct = item.maxLossPct
-            ) { latest ->
-                latest.copy(
-                    lastLossPct = probe.roundTripLossPct,
-                    lastCheckedAtMs = now,
-                    alertTriggered = breached,
-                    alertMessage = alertMsg
-                )
-            }
-
-            if (committed && breached) {
-                dispatchAlertNotification(
-                    context = applicationContext,
-                    mint = item.mint,
-                    symbol = item.symbol,
-                    message = alertMsg
-                )
-            }
+                expectedMaxLossPct = item.maxLossPct,
+                transform = { latest ->
+                    latest.copy(
+                        lastLossPct = probe.roundTripLossPct,
+                        lastCheckedAtMs = now,
+                        alertTriggered = breached,
+                        alertMessage = alertMsg
+                    )
+                },
+                onCommitted = {
+                    if (breached) {
+                        dispatchAlertNotification(
+                            context = applicationContext,
+                            mint = item.mint,
+                            symbol = item.symbol,
+                            message = alertMsg
+                        )
+                    }
+                }
+            )
         }
 
         return if (upstreamFailureCount > 0) Result.retry() else Result.success()

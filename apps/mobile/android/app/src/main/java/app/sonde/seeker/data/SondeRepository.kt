@@ -446,8 +446,15 @@ object SondeRepository {
             val positions = root["positions"]?.jsonArray?.mapNotNull { el ->
                 val p = el.jsonObject
                 val mint = p["mint"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val paper = p["paperValueUsd"]?.jsonPrimitive?.doubleOrNull
+                val priceUsd = p["priceUsd"]?.jsonPrimitive?.doubleOrNull
+                val rawPaper = p["paperValueUsd"]?.jsonPrimitive?.doubleOrNull
+                val paper: Double? = if (priceUsd == null && (rawPaper == null || rawPaper <= 0.0)) null else rawPaper
                 val real = p["realExitValueUsd"]?.jsonPrimitive?.doubleOrNull
+                val haircut = p["exitHaircutPct"]?.jsonPrimitive?.doubleOrNull
+                    ?: p["haircutPct"]?.jsonPrimitive?.doubleOrNull
+                val riskLevel = p["riskLevel"]?.jsonPrimitive?.contentOrNull
+                    ?: p["status"]?.jsonPrimitive?.contentOrNull
+                    ?: "illiquid"
                 WalletPositionItem(
                     mint = mint,
                     symbol = p["symbol"]?.jsonPrimitive?.contentOrNull ?: mint.take(6),
@@ -455,10 +462,19 @@ object SondeRepository {
                     uiAmount = p["uiAmount"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                     paperValueUsd = paper,
                     realExitValueUsd = real,
-                    haircutPct = p["haircutPct"]?.jsonPrimitive?.doubleOrNull,
-                    status = p["status"]?.jsonPrimitive?.contentOrNull ?: "illiquid"
+                    haircutPct = haircut,
+                    status = riskLevel
                 )
             } ?: emptyList()
+
+            val totalAccounts = root["totalTokenAccounts"]?.jsonPrimitive?.intOrNull
+                ?: root["totalSplAccountCount"]?.jsonPrimitive?.intOrNull
+                ?: positions.size
+            val scannedAccounts = root["scannedCount"]?.jsonPrimitive?.intOrNull
+                ?: root["inspectedPositionCount"]?.jsonPrimitive?.intOrNull
+                ?: positions.size
+            val unpriced = root["unpricedCount"]?.jsonPrimitive?.intOrNull
+                ?: positions.count { it.paperValueUsd == null }
 
             return WalletMriReportModel(
                 walletAddress = walletAddress,
@@ -472,9 +488,9 @@ object SondeRepository {
                 healthScore = root["portfolioHealthScore"]?.jsonPrimitive?.intOrNull ?: 50,
                 toxicCount = root["toxicPositionsCount"]?.jsonPrimitive?.intOrNull ?: 0,
                 illiquidCount = positions.count { it.status == "illiquid" },
-                totalTokenAccounts = positions.size,
-                scannedTokenAccounts = positions.size,
-                unpricedCount = positions.count { it.paperValueUsd == null },
+                totalTokenAccounts = totalAccounts,
+                scannedTokenAccounts = scannedAccounts,
+                unpricedCount = unpriced,
                 unquotedExitCount = positions.count { it.realExitValueUsd == null },
                 dataSource = "SONDE API ($apiBase)",
                 positions = positions
@@ -922,11 +938,17 @@ object SondeRepository {
                 else -> sim.status
             }
 
-            val effectiveMinOutRaw = buy.rawJson["otherAmountThreshold"]?.jsonPrimitive?.contentOrNull
-                ?: buy.outAmount.toLongOrNull()?.let { outAmt ->
-                    ((outAmt * (10_000L - slippageBps.toLong())) / 10_000L).toString()
-                }
-                ?: buy.outAmount
+            // Verify quote slippageBps matches the exact slippageBps sent to Jupiter /swap
+            val quoteSlippageBps = buy.rawJson["slippageBps"]?.jsonPrimitive?.intOrNull
+            if (quoteSlippageBps != null && quoteSlippageBps != slippageBps) {
+                error("409 ROUTE_MISMATCH: Jupiter quote slippageBps ($quoteSlippageBps) differs from requested ($slippageBps).")
+            }
+
+            // Compute Slippage-Protected Floor directly from outAmount & exact slippageBps sent to Jupiter /swap
+            val slippageProtectedFloorRaw = buy.outAmount.toBigIntegerOrNull()?.let { outBig ->
+                val keepBps = (10_000L - slippageBps.toLong()).coerceAtLeast(0L)
+                outBig.multiply(keepBps.toBigInteger()).divide(10_000L.toBigInteger()).toString()
+            } ?: buy.outAmount
 
             SwapGuardEnvelopeModel(
                 quoteId = UUID.randomUUID().toString(),
@@ -934,7 +956,7 @@ object SondeRepository {
                 connectedWallet = signerWallet,
                 inputAmountLamports = inputLamports,
                 expectedOutAmountRaw = buy.outAmount,
-                minOutputAmountRaw = effectiveMinOutRaw,
+                minOutputAmountRaw = slippageProtectedFloorRaw,
                 slippageBps = slippageBps,
                 routeFingerprint = routeFingerprint,
                 routeHops = routeHops,
