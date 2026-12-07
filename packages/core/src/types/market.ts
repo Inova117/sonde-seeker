@@ -99,6 +99,10 @@ export interface Token2022ExtensionSummary {
   mintCloseAuthority?: string | null;
   hasConfidentialTransfer?: boolean;
   tlvVerified?: boolean;
+  tlvTruncated?: boolean;
+  activeTransferFeeEpoch?: string | null;
+  newerTransferFeeEpoch?: string | null;
+  clusterEpochUsed?: number | null;
   rawExtensionNames: string[];
   rawExtensionTypes?: number[];
 }

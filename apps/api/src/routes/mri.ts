@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { analyzeRoundTripCurve, computeMriDrift } from '@sonde/core';
 import type { AppDependencies } from '../server.js';
+import { SwapGuardError } from '../services/swapGuardService.js';
 import { mintSchema, roundTripQuerySchema, swapPrepareSchema } from './validation.js';
 
 export function registerMriRoutes(app: Hono, deps: AppDependencies): void {
@@ -80,6 +81,15 @@ export function registerMriRoutes(app: Hono, deps: AppDependencies): void {
         parsed.data.slippageBps
       );
       const analysis = analyzeRoundTripCurve([probe], solPriceUsd);
+      const boundQuote = buyQuote
+        ? deps.swapGuardService.registerBoundQuote({
+            mint: parsed.data.mint,
+            sizeSol: parsed.data.sizeSol,
+            slippageBps: parsed.data.slippageBps,
+            buyQuote,
+            analysis,
+          })
+        : null;
 
       return c.json({
         mint: parsed.data.mint,
@@ -87,9 +97,19 @@ export function registerMriRoutes(app: Hono, deps: AppDependencies): void {
         solPriceUsd,
         point: analysis.points[0] ?? null,
         verdict: analysis.verdict,
+        evidenceStatus: analysis.evidenceStatus ?? 'verified',
         buyOutAmountRaw: buyQuote?.outAmount ?? null,
         sellOutLamports: sellQuote?.outAmount ?? null,
         slippageBps: parsed.data.slippageBps,
+        boundQuote: boundQuote
+          ? {
+              quoteId: boundQuote.quoteId,
+              routeFingerprint: boundQuote.routeFingerprint,
+              exitVerdict: boundQuote.exitVerdict,
+              quoteIssuedAt: boundQuote.quoteIssuedAt,
+              quoteExpiresAt: boundQuote.quoteExpiresAt,
+            }
+          : null,
         generatedAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -120,24 +140,45 @@ export function registerMriRoutes(app: Hono, deps: AppDependencies): void {
     }
 
     try {
-      const built = await deps.jupiter.buildUnsignedSwapTransaction(parsed.data);
+      const solPriceUsd = await deps.coingecko.getSolPriceUsd().catch(() => 0);
+      const built = await deps.swapGuardService.prepareGuardedSwap({
+        userPublicKey: parsed.data.userPublicKey,
+        outputMint: parsed.data.outputMint,
+        sizeSol: parsed.data.sizeSol,
+        slippageBps: parsed.data.slippageBps,
+        solPriceUsd,
+        quoteId: parsed.data.quoteId,
+        expectedRouteFingerprint: parsed.data.expectedRouteFingerprint,
+      });
       return c.json({
         status: 'unsigned_ready_for_mwa',
-        unsignedTransactionBase64: built.swapTransaction,
+        unsignedTransactionBase64: built.unsignedTransactionBase64,
         lastValidBlockHeight: built.lastValidBlockHeight,
-        prioritizationFeeLamports: built.prioritizationFeeLamports ?? null,
-        expectedOutAmountRaw: built.quoteResponse.outAmount,
-        priceImpactPct: Number(built.quoteResponse.priceImpactPct) * 100,
-        slippageBps: built.quoteResponse.slippageBps,
+        prioritizationFeeLamports: built.prioritizationFeeLamports,
+        expectedOutAmountRaw: built.expectedOutAmountRaw,
+        priceImpactPct: built.priceImpactPct,
+        slippageBps: built.slippageBps,
+        guardEnvelope: built.guardEnvelope,
         generatedAt: new Date().toISOString(),
       });
     } catch (err) {
+      if (err instanceof SwapGuardError) {
+        return c.json(
+          {
+            error: err.message,
+            code: err.code,
+            detail: err.detail ?? null,
+          },
+          err.httpStatus
+        );
+      }
       return c.json(
         {
           error: 'Failed to prepare unsigned Jupiter swap transaction',
+          code: 'EXIT_EVIDENCE_UNAVAILABLE',
           detail: err instanceof Error ? err.message : 'Unknown error',
         },
-        502
+        503
       );
     }
   });

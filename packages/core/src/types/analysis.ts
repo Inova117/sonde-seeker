@@ -7,6 +7,8 @@ import type {
   TokenMetadata,
 } from './market.js';
 
+export type ProbeErrorKind = 'none' | 'no_route' | 'upstream_error';
+
 export interface RoundTripProbeInput {
   sizeSol: number;
   sizeUsd: number;
@@ -20,6 +22,8 @@ export interface RoundTripProbeInput {
   sellPriceImpactPct: number | null;
   sellRouteLabels: string[];
   error: string | null;
+  errorKind?: ProbeErrorKind;
+  httpStatus?: number | null;
 }
 
 export interface RoundTripPoint {
@@ -34,6 +38,8 @@ export interface RoundTripPoint {
   solReturned: number | null;
   routeLabels: string[];
   error: string | null;
+  errorKind?: ProbeErrorKind;
+  httpStatus?: number | null;
 }
 
 export interface RoundTripAnalysis {
@@ -45,12 +51,14 @@ export interface RoundTripAnalysis {
   maxSafeSizeSol5Pct: number | null;
   isUnsellableTrap: boolean;
   hasAsymmetricExitTrap: boolean;
+  evidenceStatus?: 'verified' | 'no_route' | 'upstream_error';
   verdict:
     | 'clean'
     | 'moderate_slippage'
     | 'steep_cliff'
     | 'asymmetric_trap'
     | 'unsellable'
+    | 'evidence_unavailable'
     | 'unavailable';
 }
 
@@ -113,6 +121,8 @@ export interface ForensicsAnalysis {
 
 export interface OnChainPreflightResult {
   executed: boolean;
+  isFullSwapSimulation?: boolean;
+  simulationScope?: 'executable_jupiter_swap' | 'account_load_probe_only' | 'unavailable';
   rpcSlot: number | null;
   unitsConsumed: number | null;
   programError: string | null;
@@ -123,6 +133,27 @@ export interface OnChainPreflightResult {
     | 'skipped_no_route'
     | 'rpc_unavailable';
   durationMs: number;
+}
+
+export interface SwapGuardEnvelope {
+  envelopeId: string;
+  mint: string;
+  connectedWallet: string;
+  inputAmountLamports: string;
+  expectedOutAmountRaw: string;
+  minOutputAmountRaw: string;
+  slippageBps: number;
+  routeFingerprint: string;
+  exitVerdict: 'ALLOW' | 'WARN' | 'BLOCK' | 'EVIDENCE_UNAVAILABLE';
+  exitLossPct: number | null;
+  quoteIssuedAt: string;
+  quoteExpiresAt: string;
+  txMessageHash: string;
+  preflightVerified: boolean;
+  preflightSlot: number | null;
+  preflightUnitsConsumed: number | null;
+  preflightProgramError: string | null;
+  envelopeHash: string;
 }
 
 export type RiskSeverity = 'critical' | 'warning' | 'positive';

@@ -26,6 +26,18 @@ interface SafeSwapSheetProps {
 
 const SIZE_PRESETS = [0.25, 0.5, 1, 2, 5];
 
+async function hashBase64TxSha256(base64: string): Promise<string> {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 export function SafeSwapSheet({
   open,
   report,
@@ -101,15 +113,35 @@ export function SafeSwapSheet({
 
   const handleBuildAndSign = async () => {
     setActionError(null);
+    if (!quote?.boundQuote) {
+      setActionError('Live exit-verified quote required before preparing transaction.');
+      return;
+    }
+    if (Date.now() > Date.parse(quote.boundQuote.quoteExpiresAt)) {
+      setActionError('Bound quote expired (>25s). Tap a trade size to refresh live exit evidence.');
+      return;
+    }
     setTxBusy(true);
     try {
-      const pubkey = wallet?.publicKey ?? 'So11111111111111111111111111111111111111112';
+      const pubkey = wallet?.publicKey ?? '86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY';
       const built = await api.prepareSwap({
         userPublicKey: pubkey,
         outputMint: report.mint,
         sizeSol,
         slippageBps,
+        quoteId: quote.boundQuote.quoteId,
+        expectedRouteFingerprint: quote.boundQuote.routeFingerprint,
       });
+
+      // Verify exact preflighted tx bytes match guardEnvelope.txMessageHash before MWA signing
+      const localTxHash = await hashBase64TxSha256(built.unsignedTransactionBase64);
+      if (localTxHash !== built.guardEnvelope.txMessageHash) {
+        throw new Error('Transaction integrity check failed: txMessageHash mismatch.');
+      }
+      if (built.guardEnvelope.exitVerdict === 'BLOCK') {
+        throw new Error('SwapGuardEnvelope verdict is BLOCK; signing refused.');
+      }
+
       setPreparedTx(built);
 
       if (wallet) {
@@ -307,7 +339,7 @@ export function SafeSwapSheet({
                 <Fingerprint className="h-4 w-4" strokeWidth={2} />
               )}
               {wallet
-                ? `Sign ${sizeSol} SOL Swap via ${wallet.provider === 'seeker-mwa' ? 'Seed Vault' : wallet.label}`
+                ? `Sign ${sizeSol} SOL Swap via ${wallet.label}`
                 : `Build Unsigned Jupiter Tx (${sizeSol} SOL)`}
             </button>
           )}

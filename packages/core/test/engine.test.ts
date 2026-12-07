@@ -903,4 +903,75 @@ describe('@sonde/core — 9. Binary Token-2022 TLV Parser & Preflight Circuit Br
     expect(rugAsset.score).toBeLessThan(55);
     expect(rugAsset.flags.some((f) => f.id === 'custody-mint-active')).toBe(true);
   });
+
+  it('enforces SPL/Token-2022 owner, rejects truncated TLV as unverified, and selects TransferFee by live cluster epoch', () => {
+    const base = new Uint8Array(166);
+    base[44] = 6;
+    base[45] = 1;
+    base[165] = 1;
+
+    // Foreign program owner must be rejected
+    expect(
+      parseRawSplMintAccount(base, { ownerProgramId: '11111111111111111111111111111111' })
+    ).toBeNull();
+
+    // Build TransferFeeConfig with olderEpoch=100 (50 bps) & newerEpoch=500 (800 bps)
+    const feeBody = new Uint8Array(108);
+    feeBody[72] = 100; // olderEpoch = 100
+    feeBody[88] = 50; // olderBps = 50
+    feeBody[90] = 0xf4;
+    feeBody[91] = 0x01; // newerEpoch = 500 (0x01f4)
+    feeBody[106] = 0x20;
+    feeBody[107] = 0x03; // newerBps = 800 (0x0320)
+
+    const full = new Uint8Array(166 + 4 + 108);
+    full.set(base, 0);
+    full[166] = 1; // TransferFeeConfig
+    full[168] = 108;
+    full.set(feeBody, 170);
+
+    const beforeActivation = parseRawSplMintAccount(full, {
+      ownerProgramId: TOKEN_2022_PROGRAM_ID,
+      currentEpoch: 450,
+    });
+    expect(beforeActivation!.token2022Extensions.tlvVerified).toBe(true);
+    expect(beforeActivation!.token2022Extensions.transferFeeBps).toBe(50);
+    expect(beforeActivation!.token2022Extensions.activeTransferFeeEpoch).toBe('100');
+
+    const afterActivation = parseRawSplMintAccount(full, {
+      ownerProgramId: TOKEN_2022_PROGRAM_ID,
+      currentEpoch: 500,
+    });
+    expect(afterActivation!.token2022Extensions.tlvVerified).toBe(true);
+    expect(afterActivation!.token2022Extensions.transferFeeBps).toBe(800);
+    expect(afterActivation!.token2022Extensions.activeTransferFeeEpoch).toBe('500');
+
+    // Truncated TLV payload must NEVER be stamped tlvVerified: true
+    const truncated = full.subarray(0, 166 + 4 + 40);
+    const truncDecoded = parseRawSplMintAccount(truncated, {
+      ownerProgramId: TOKEN_2022_PROGRAM_ID,
+      currentEpoch: 500,
+    });
+    expect(truncDecoded!.token2022Extensions.tlvVerified).toBe(false);
+    expect(truncDecoded!.token2022Extensions.tlvTruncated).toBe(true);
+  });
+
+  it('classifies upstream Jupiter 429/500 errors as evidence_unavailable rather than false honeypot', () => {
+    const upstreamFailure = analyzeRoundTripCurve(
+      [
+        makeProbe(1, 0, {
+          sellSuccess: false,
+          sellOutLamports: null,
+          sellPriceImpactPct: null,
+          error: 'Jupiter quote failed: HTTP 503',
+          errorKind: 'upstream_error',
+          httpStatus: 503,
+        }),
+      ],
+      60
+    );
+    expect(upstreamFailure.isUnsellableTrap).toBe(false);
+    expect(upstreamFailure.verdict).toBe('evidence_unavailable');
+    expect(upstreamFailure.evidenceStatus).toBe('upstream_error');
+  });
 });

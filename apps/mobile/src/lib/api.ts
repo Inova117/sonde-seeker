@@ -8,6 +8,7 @@ import type {
   RadarResponse,
   RoundTripPoint,
   SentinelAnomalyAlert,
+  SwapGuardEnvelope,
   TokenMriReport,
   WalletPortfolioMriReport,
 } from '@sonde/core';
@@ -100,9 +101,17 @@ export interface SingleRoundTripResponse {
   solPriceUsd: number;
   point: RoundTripPoint | null;
   verdict: string;
+  evidenceStatus?: 'verified' | 'no_route' | 'upstream_error';
   buyOutAmountRaw: string | null;
   sellOutLamports: string | null;
   slippageBps: number;
+  boundQuote?: {
+    quoteId: string;
+    routeFingerprint: string;
+    exitVerdict: SwapGuardEnvelope['exitVerdict'];
+    quoteIssuedAt: string;
+    quoteExpiresAt: string;
+  } | null;
   generatedAt: string;
 }
 
@@ -114,6 +123,7 @@ export interface SwapPrepareResponse {
   expectedOutAmountRaw: string;
   priceImpactPct: number;
   slippageBps: number;
+  guardEnvelope: SwapGuardEnvelope;
   generatedAt: string;
 }
 
@@ -191,6 +201,8 @@ export const api = {
     outputMint: string;
     sizeSol: number;
     slippageBps: number;
+    quoteId?: string;
+    expectedRouteFingerprint?: string;
   }) =>
     requestJson<SwapPrepareResponse>('/api/swap/prepare', {
       method: 'POST',

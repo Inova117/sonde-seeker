@@ -13,6 +13,7 @@ import { RadarService } from './services/radarService.js';
 import { MriService } from './services/mriService.js';
 import { WalletMriService } from './services/walletMriService.js';
 import { GuardrailService } from './services/guardrailService.js';
+import { SwapGuardService } from './services/swapGuardService.js';
 import { SentinelBus } from './services/sentinelBus.js';
 import { registerRadarRoutes } from './routes/radar.js';
 import { registerMriRoutes } from './routes/mri.js';
@@ -34,6 +35,7 @@ export interface AppDependencies {
   mriService: MriService;
   walletMriService: WalletMriService;
   guardrailService: GuardrailService;
+  swapGuardService: SwapGuardService;
   isShuttingDown?: () => boolean;
 }
 
@@ -49,6 +51,7 @@ export function createDependencies(config: AppConfig): AppDependencies {
   const mriService = new MriService(config, coingecko, solanaRpc, jupiter, store, bus, txPreflight);
   const walletMriService = new WalletMriService(config, coingecko, solanaRpc, jupiter);
   const guardrailService = new GuardrailService(mriService);
+  const swapGuardService = new SwapGuardService(jupiter, solanaRpc);
   return {
     config,
     cache,
@@ -62,6 +65,7 @@ export function createDependencies(config: AppConfig): AppDependencies {
     mriService,
     walletMriService,
     guardrailService,
+    swapGuardService,
   };
 }
 

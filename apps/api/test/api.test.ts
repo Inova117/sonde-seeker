@@ -1171,3 +1171,243 @@ describe('@sonde/api — 9. V7 BoundedLruCache, SQLite Migrations/FTS5/Pruning &
     expect(readyBody.caches.radarRetries.maxEntries).toBe(32);
   });
 });
+
+describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Preflight Scope', () => {
+  const sampleBuyQuote = {
+    inputMint: 'So11111111111111111111111111111111111111112',
+    inAmount: '1000000000',
+    outputMint: VALID_MINT,
+    outAmount: '5000000000',
+    otherAmountThreshold: '4925000000',
+    swapMode: 'ExactIn',
+    slippageBps: 150,
+    priceImpactPct: '0.001',
+    routePlan: [{ swapInfo: { ammKey: 'Amm1', label: 'Raydium' }, percent: 100 }],
+  };
+
+  it('hard-blocks expired quote (409), route mismatch (409), BLOCK verdict (403), and upstream errors (503)', async () => {
+    const deps = createTrackedDeps();
+    const app = createApp(deps);
+
+    vi.spyOn(deps.coingecko, 'getSolPriceUsd').mockResolvedValue(60);
+
+    // 1. Register an already-expired quote -> 409 QUOTE_EXPIRED
+    const expiredRecord = deps.swapGuardService.registerBoundQuote({
+      mint: VALID_MINT,
+      sizeSol: 1,
+      slippageBps: 150,
+      buyQuote: sampleBuyQuote,
+      analysis: {
+        available: true,
+        solPriceUsd: 60,
+        points: [],
+        referenceLoss1SolPct: 0.2,
+        maxSafeSizeSol2Pct: 25,
+        maxSafeSizeSol5Pct: 25,
+        isUnsellableTrap: false,
+        hasAsymmetricExitTrap: false,
+        evidenceStatus: 'verified',
+        verdict: 'clean',
+      },
+      nowMs: Date.now() - 60_000,
+    });
+
+    const expRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: expiredRecord.quoteId,
+        expectedRouteFingerprint: expiredRecord.routeFingerprint,
+      }),
+    });
+    expect(expRes.status).toBe(409);
+    expect(((await expRes.json()) as { code: string }).code).toBe('QUOTE_EXPIRED');
+
+    // 2. Register a fresh quote but tamper expectedRouteFingerprint -> 409 ROUTE_MISMATCH
+    const freshRecord = deps.swapGuardService.registerBoundQuote({
+      mint: VALID_MINT,
+      sizeSol: 1,
+      slippageBps: 150,
+      buyQuote: sampleBuyQuote,
+      analysis: {
+        available: true,
+        solPriceUsd: 60,
+        points: [],
+        referenceLoss1SolPct: 0.2,
+        maxSafeSizeSol2Pct: 25,
+        maxSafeSizeSol5Pct: 25,
+        isUnsellableTrap: false,
+        hasAsymmetricExitTrap: false,
+        evidenceStatus: 'verified',
+        verdict: 'clean',
+      },
+    });
+    const mismatchRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+        expectedRouteFingerprint: '0'.repeat(64),
+      }),
+    });
+    expect(mismatchRes.status).toBe(409);
+    expect(((await mismatchRes.json()) as { code: string }).code).toBe('ROUTE_MISMATCH');
+
+    // 3. BLOCK exit verdict (unsellable trap) -> 403 GUARDRAIL_BLOCKED
+    const blockedRecord = deps.swapGuardService.registerBoundQuote({
+      mint: VALID_MINT,
+      sizeSol: 1,
+      slippageBps: 150,
+      buyQuote: sampleBuyQuote,
+      analysis: {
+        available: true,
+        solPriceUsd: 60,
+        points: [],
+        referenceLoss1SolPct: null,
+        maxSafeSizeSol2Pct: null,
+        maxSafeSizeSol5Pct: null,
+        isUnsellableTrap: true,
+        hasAsymmetricExitTrap: false,
+        evidenceStatus: 'verified',
+        verdict: 'unsellable',
+      },
+    });
+    const blockRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: blockedRecord.quoteId,
+        expectedRouteFingerprint: blockedRecord.routeFingerprint,
+      }),
+    });
+    expect(blockRes.status).toBe(403);
+    expect(((await blockRes.json()) as { code: string }).code).toBe('GUARDRAIL_BLOCKED');
+
+    // 4. Upstream exit evidence failure -> 503 EXIT_EVIDENCE_UNAVAILABLE
+    const unavailRecord = deps.swapGuardService.registerBoundQuote({
+      mint: VALID_MINT,
+      sizeSol: 1,
+      slippageBps: 150,
+      buyQuote: sampleBuyQuote,
+      analysis: {
+        available: false,
+        solPriceUsd: 60,
+        points: [],
+        referenceLoss1SolPct: null,
+        maxSafeSizeSol2Pct: null,
+        maxSafeSizeSol5Pct: null,
+        isUnsellableTrap: false,
+        hasAsymmetricExitTrap: false,
+        evidenceStatus: 'upstream_error',
+        verdict: 'evidence_unavailable',
+      },
+    });
+    const unavailRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: unavailRecord.quoteId,
+        expectedRouteFingerprint: unavailRecord.routeFingerprint,
+      }),
+    });
+    expect(unavailRes.status).toBe(503);
+    expect(((await unavailRes.json()) as { code: string }).code).toBe('EXIT_EVIDENCE_UNAVAILABLE');
+  });
+
+  it('produces cryptographically bound SwapGuardEnvelope on clean exact-byte simulateTransaction', async () => {
+    const deps = createTrackedDeps();
+    const app = createApp(deps);
+
+    vi.spyOn(deps.coingecko, 'getSolPriceUsd').mockResolvedValue(60);
+    vi.spyOn(deps.solanaRpc, 'inspectMintAccount').mockResolvedValue({
+      verified: true,
+      slot: 478_700_000,
+      rpcEndpointLabel: 'mainnet-rpc',
+      programId: SPL_TOKEN_PROGRAM_ID,
+      tokenStandard: 'spl-token',
+      decimals: 6,
+      supplyRaw: '1000000000',
+      isInitialized: true,
+      mintAuthority: null,
+      freezeAuthority: null,
+      token2022Extensions: emptyToken2022Extensions(),
+      error: null,
+    });
+    const fakeTxBase64 = Buffer.from('verified-solana-versioned-tx-bytes').toString('base64');
+    vi.spyOn(deps.jupiter, 'buildUnsignedSwapFromQuote').mockResolvedValue({
+      swapTransaction: fakeTxBase64,
+      lastValidBlockHeight: 350_000_000,
+      prioritizationFeeLamports: 1000,
+      quoteResponse: sampleBuyQuote,
+    });
+    vi.spyOn(deps.solanaRpc, 'simulateTransactionBase64').mockResolvedValue({
+      slot: 478_700_001,
+      err: null,
+      logs: ['Program JUP6... success'],
+      unitsConsumed: 42_100,
+    });
+
+    const freshRecord = deps.swapGuardService.registerBoundQuote({
+      mint: VALID_MINT,
+      sizeSol: 1,
+      slippageBps: 150,
+      buyQuote: sampleBuyQuote,
+      analysis: {
+        available: true,
+        solPriceUsd: 60,
+        points: [],
+        referenceLoss1SolPct: 0.15,
+        maxSafeSizeSol2Pct: 25,
+        maxSafeSizeSol5Pct: 25,
+        isUnsellableTrap: false,
+        hasAsymmetricExitTrap: false,
+        evidenceStatus: 'verified',
+        verdict: 'clean',
+      },
+    });
+
+    const okRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+        expectedRouteFingerprint: freshRecord.routeFingerprint,
+      }),
+    });
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as {
+      unsignedTransactionBase64: string;
+      guardEnvelope: {
+        txMessageHash: string;
+        routeFingerprint: string;
+        preflightVerified: boolean;
+        envelopeHash: string;
+      };
+    };
+    expect(body.unsignedTransactionBase64).toBe(fakeTxBase64);
+    expect(body.guardEnvelope.routeFingerprint).toBe(freshRecord.routeFingerprint);
+    expect(body.guardEnvelope.preflightVerified).toBe(true);
+    expect(body.guardEnvelope.txMessageHash).toHaveLength(64);
+    expect(body.guardEnvelope.envelopeHash).toHaveLength(64);
+  });
+});

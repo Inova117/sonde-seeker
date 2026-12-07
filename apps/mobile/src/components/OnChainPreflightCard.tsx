@@ -8,9 +8,9 @@ interface OnChainPreflightCardProps {
 }
 
 const MODE_LABELS: Record<OnChainPreflightResult['mode'], string> = {
-  jupiter_swap_simulation: 'Jupiter Swap BPF Dry-Run',
-  rpc_mint_preflight: 'Direct Mint Account Preflight',
-  skipped_no_route: 'Skipped (No Route)',
+  jupiter_swap_simulation: 'Executable Jupiter Swap BPF Dry-Run',
+  rpc_mint_preflight: 'Compute-Budget Account Probe Only (Not a Swap)',
+  skipped_no_route: 'Skipped (No Swap Route)',
   rpc_unavailable: 'RPC Unavailable',
 };
 
@@ -19,8 +19,11 @@ export function OnChainPreflightCard({ preflight, forensics }: OnChainPreflightC
 
   if (!preflight) return null;
 
-  const isRevert = preflight.executed && Boolean(preflight.programError);
-  const isOk = preflight.executed && !preflight.programError;
+  const isFullSwap =
+    preflight.isFullSwapSimulation ?? preflight.mode === 'jupiter_swap_simulation';
+  const isRevert = preflight.executed && isFullSwap && Boolean(preflight.programError);
+  const isSwapOk = preflight.executed && isFullSwap && !preflight.programError;
+  const isProbeOnly = preflight.executed && !isFullSwap;
 
   return (
     <div className="rounded-2xl border border-white/[0.07] bg-[#0E0E10] p-4">
@@ -28,10 +31,10 @@ export function OnChainPreflightCard({ preflight, forensics }: OnChainPreflightC
         <div className="flex items-center gap-2">
           {isRevert ? (
             <ShieldAlert className="h-4 w-4 text-[#FF453A]" strokeWidth={1.75} />
-          ) : isOk ? (
+          ) : isSwapOk ? (
             <CheckCircle2 className="h-4 w-4 text-[#00D084]" strokeWidth={1.75} />
           ) : (
-            <Cpu className="h-4 w-4 text-[#98989F]" strokeWidth={1.75} />
+            <Cpu className="h-4 w-4 text-[#F59E0B]" strokeWidth={1.75} />
           )}
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#98989F]">
@@ -45,10 +48,16 @@ export function OnChainPreflightCard({ preflight, forensics }: OnChainPreflightC
 
         <span
           className={`shrink-0 font-mono-num text-[10px] font-semibold uppercase ${
-            isRevert ? 'text-[#FF453A]' : isOk ? 'text-[#00D084]' : 'text-[#98989F]'
+            isRevert
+              ? 'text-[#FF453A]'
+              : isSwapOk
+                ? 'text-[#00D084]'
+                : isProbeOnly
+                  ? 'text-[#F59E0B]'
+                  : 'text-[#98989F]'
           }`}
         >
-          {isRevert ? 'REVERTED' : isOk ? 'BPF OK' : 'DEGRADED'}
+          {isRevert ? 'SWAP REVERT' : isSwapOk ? 'SWAP SIM OK' : isProbeOnly ? 'PROBE ONLY' : 'DEGRADED'}
         </span>
       </div>
 

@@ -11,6 +11,7 @@ export {
   encodeBase58,
   parseRawSplMintAccount,
   type DecodedRawMintAccount,
+  type RawMintDecodeOptions,
 } from './math/tlv.js';
 export { analyzeRoundTripCurve } from './math/roundTrip.js';
 export { computeSurvivalScore, type SurvivalScoreInputs } from './math/safetyScore.js';

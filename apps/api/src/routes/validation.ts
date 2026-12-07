@@ -21,6 +21,8 @@ export const swapPrepareSchema = z.object({
   outputMint: mintSchema,
   sizeSol: z.number().min(0.01).max(500),
   slippageBps: z.number().int().min(10).max(2500).default(150),
+  quoteId: z.string().min(8).max(120).optional(),
+  expectedRouteFingerprint: z.string().length(64).optional(),
 });
 
 export const guardrailEvaluateSchema = z.object({

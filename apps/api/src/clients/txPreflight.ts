@@ -152,9 +152,11 @@ export class TxPreflightClient {
           const sim = await this.solanaRpc.simulateTransactionBase64(built.swapTransaction);
           const rawErr = formatSimulationError(sim.err);
 
-          // Distinguish benign payer-specific ATA/slippage noise vs real token/hook/freeze reverts
+          // Distinguish full executable Jupiter swap simulation explicitly
           return {
             executed: true,
+            isFullSwapSimulation: true,
+            simulationScope: 'executable_jupiter_swap',
             rpcSlot: sim.slot,
             unitsConsumed: sim.unitsConsumed,
             programError: rawErr,
@@ -163,17 +165,19 @@ export class TxPreflightClient {
             durationMs: Math.round(performance.now() - t0),
           };
         } catch {
-          // Fall through cleanly to Mode B (direct mint account RPC preflight)
+          // Fall through cleanly to Mode B (direct mint account RPC load probe — NOT a swap simulation)
         }
       }
 
-      // Mode B: Direct Solana Mainnet RPC simulateTransaction loading the target Mint account
+      // Mode B: Direct Solana Mainnet RPC simulateTransaction loading the target Mint account ONLY
       const fallbackTx = buildMintAccountPreflightTxBase64(this.preflightPayer, params.mint);
       if (fallbackTx) {
         try {
           const sim = await this.solanaRpc.simulateTransactionBase64(fallbackTx);
           return {
             executed: true,
+            isFullSwapSimulation: false,
+            simulationScope: 'account_load_probe_only',
             rpcSlot: sim.slot,
             unitsConsumed: sim.unitsConsumed,
             programError: formatSimulationError(sim.err),
@@ -184,6 +188,8 @@ export class TxPreflightClient {
         } catch {
           return {
             executed: false,
+            isFullSwapSimulation: false,
+            simulationScope: 'unavailable',
             rpcSlot: null,
             unitsConsumed: null,
             programError: null,
@@ -196,6 +202,8 @@ export class TxPreflightClient {
 
       return {
         executed: false,
+        isFullSwapSimulation: false,
+        simulationScope: 'unavailable',
         rpcSlot: null,
         unitsConsumed: null,
         programError: null,

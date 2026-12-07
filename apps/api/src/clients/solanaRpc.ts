@@ -171,9 +171,23 @@ export class SolanaRpcClient {
     });
   }
 
+  async getCurrentEpoch(): Promise<number | null> {
+    return this.cache.getOrLoad('sol:epoch', 60_000, 300_000, async () => {
+      try {
+        const info = await this.rpcCall<{ epoch?: number }>('getEpochInfo', [
+          { commitment: 'confirmed' },
+        ]);
+        return typeof info.epoch === 'number' && Number.isFinite(info.epoch) ? info.epoch : null;
+      } catch {
+        return null;
+      }
+    });
+  }
+
   /**
    * Direct cryptographic on-chain verification of a Solana SPL / Token-2022 mint account.
-   * Fetches raw base64 account bytes and walks the binary Token-2022 TLV buffer directly.
+   * Enforces recognized SPL/Token-2022 ownership, epoch-aware TransferFeeConfig selection,
+   * and rejects truncated TLV parses from being marked verified.
    */
   async inspectMintAccount(mint: string): Promise<SolanaMintOnChainState> {
     return this.cache.getOrLoad(`sol:mint:${mint}`, 45_000, 300_000, async () => {
@@ -196,12 +210,29 @@ export class SolanaRpcClient {
         const programId = value.owner ?? null;
         const tokenStandard = classifyTokenStandard(programId);
 
+        // Enforce recognized SPL Token or Token-2022 owner strictly
+        if (tokenStandard === 'unknown') {
+          return buildUnverifiedMintState({
+            slot,
+            rpcEndpointLabel: this.rpcLabel,
+            programId,
+            tokenStandard,
+            error: `Unrecognized account owner (${programId ?? 'null'}); not a SPL Token or Token-2022 mint.`,
+          });
+        }
+
         if (Array.isArray(value.data) && typeof value.data[0] === 'string') {
+          const currentEpoch =
+            tokenStandard === 'token-2022' ? await this.getCurrentEpoch() : null;
           const rawBytes = new Uint8Array(Buffer.from(value.data[0], 'base64'));
-          const decoded = parseRawSplMintAccount(rawBytes);
+          const decoded = parseRawSplMintAccount(rawBytes, {
+            ownerProgramId: programId,
+            currentEpoch,
+          });
           if (decoded) {
+            const isComplete = !decoded.token2022Extensions.tlvTruncated;
             const state: SolanaMintOnChainState = {
-              verified: true,
+              verified: isComplete,
               slot,
               rpcEndpointLabel: this.rpcLabel,
               programId,
@@ -212,9 +243,11 @@ export class SolanaRpcClient {
               mintAuthority: decoded.mintAuthority,
               freezeAuthority: decoded.freezeAuthority,
               token2022Extensions: decoded.token2022Extensions,
-              error: null,
+              error: isComplete ? null : 'Truncated or malformed Token-2022 TLV extension buffer.',
             };
-            this.mintStateCache.set(mint, state);
+            if (isComplete) {
+              this.mintStateCache.set(mint, state);
+            }
             return state;
           }
         }

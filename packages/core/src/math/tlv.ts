@@ -1,4 +1,8 @@
-import type { Token2022ExtensionSummary } from '../types.js';
+import {
+  SPL_TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+  type Token2022ExtensionSummary,
+} from '../types.js';
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
@@ -101,6 +105,13 @@ const EXTENSION_TYPE_NAMES: Record<number, string> = {
   26: 'pausable',
 };
 
+export interface RawMintDecodeOptions {
+  /** Account owner program ID from Solana RPC; if supplied, must match SPL Token or Token-2022. */
+  ownerProgramId?: string | null;
+  /** Current live Solana cluster epoch (`getEpochInfo().epoch`) for TransferFeeConfig epoch selection. */
+  currentEpoch?: number | null;
+}
+
 export interface DecodedRawMintAccount {
   mintAuthority: string | null;
   supplyRaw: string;
@@ -112,18 +123,32 @@ export interface DecodedRawMintAccount {
 
 /**
  * Directly parses raw binary Solana SPL Token (82B) & Token-2022 Mint account data,
- * walking the raw Type-Length-Value (TLV) extension buffer starting at byte offset 166.
- * Zero reliance on RPC `jsonParsed` plugins or third-party indexers.
+ * enforcing recognized token program ownership, epoch-aware TransferFeeConfig selection,
+ * and strict TLV truncation detection (never stamps truncated/partial TLV parses as verified).
  */
-export function parseRawSplMintAccount(data: Uint8Array): DecodedRawMintAccount | null {
+export function parseRawSplMintAccount(
+  data: Uint8Array,
+  options: RawMintDecodeOptions = {}
+): DecodedRawMintAccount | null {
+  if (
+    options.ownerProgramId !== undefined &&
+    options.ownerProgramId !== SPL_TOKEN_PROGRAM_ID &&
+    options.ownerProgramId !== TOKEN_2022_PROGRAM_ID
+  ) {
+    return null;
+  }
+
   if (data.length < 82) return null;
 
   const mintAuthOption = readU32LE(data, 0);
+  if (mintAuthOption !== 0 && mintAuthOption !== 1) return null;
+  const freezeAuthOption = readU32LE(data, 46);
+  if (freezeAuthOption !== 0 && freezeAuthOption !== 1) return null;
+
   const mintAuthority = mintAuthOption === 1 ? encodeBase58(data.subarray(4, 36)) : null;
   const supplyRaw = readU64LEBigInt(data, 36).toString();
   const decimals = data[44]!;
   const isInitialized = data[45]! !== 0;
-  const freezeAuthOption = readU32LE(data, 46);
   const freezeAuthority = freezeAuthOption === 1 ? encodeBase58(data.subarray(50, 82)) : null;
 
   const summary: Token2022ExtensionSummary = {
@@ -140,93 +165,161 @@ export function parseRawSplMintAccount(data: Uint8Array): DecodedRawMintAccount 
     mintCloseAuthority: null,
     hasConfidentialTransfer: false,
     tlvVerified: true,
+    tlvTruncated: false,
+    activeTransferFeeEpoch: null,
+    newerTransferFeeEpoch: null,
+    clusterEpochUsed:
+      typeof options.currentEpoch === 'number' && Number.isFinite(options.currentEpoch)
+        ? options.currentEpoch
+        : null,
     rawExtensionNames: [],
     rawExtensionTypes: [],
   };
 
-  // Token-2022 TLV extensions begin at byte 166 after byte 165 AccountType === 1 (Mint)
-  if (data.length > 166 && data[165] === 1) {
-    let offset = 166;
-    while (offset + 4 <= data.length) {
-      const extType = readU16LE(data, offset);
-      const extLen = readU16LE(data, offset + 2);
-      offset += 4;
-      if (extType === 0 && extLen === 0) break;
-      if (offset + extLen > data.length) break;
+  // Validate Token-2022 padding / AccountType boundary strictly
+  if (data.length > 82 && data.length < 166) {
+    summary.tlvVerified = false;
+    summary.tlvTruncated = true;
+  } else if (data.length >= 166) {
+    if (data[165] !== 1) {
+      summary.tlvVerified = false;
+      summary.tlvTruncated = true;
+    } else {
+      let offset = 166;
+      while (offset < data.length) {
+        if (offset + 4 > data.length) {
+          // Trailing non-zero partial header means truncated TLV buffer
+          const trailingNonZero = !isAllZero(data.subarray(offset));
+          if (trailingNonZero) {
+            summary.tlvVerified = false;
+            summary.tlvTruncated = true;
+          }
+          break;
+        }
 
-      const body = data.subarray(offset, offset + extLen);
-      offset += extLen;
+        const extType = readU16LE(data, offset);
+        const extLen = readU16LE(data, offset + 2);
+        offset += 4;
 
-      summary.rawExtensionTypes!.push(extType);
-      summary.rawExtensionNames.push(EXTENSION_TYPE_NAMES[extType] ?? `extension_${extType}`);
+        if (extType === 0 && extLen === 0) {
+          break;
+        }
+        if (offset + extLen > data.length) {
+          summary.tlvVerified = false;
+          summary.tlvTruncated = true;
+          break;
+        }
 
-      switch (extType) {
-        case 1: {
-          // TransferFeeConfig (108 bytes):
-          // 0..31 configAuth, 32..63 withdrawAuth, 64..71 withheld,
-          // 72..89 olderFee (epoch u64, maxFee u64, bps u16),
-          // 90..107 newerFee (epoch u64, maxFee u64, bps u16)
-          if (body.length >= 108) {
+        const body = data.subarray(offset, offset + extLen);
+        offset += extLen;
+
+        summary.rawExtensionTypes!.push(extType);
+        summary.rawExtensionNames.push(EXTENSION_TYPE_NAMES[extType] ?? `extension_${extType}`);
+
+        switch (extType) {
+          case 1: {
+            // TransferFeeConfig (108 bytes):
+            // 0..31 configAuth, 32..63 withdrawAuth, 64..71 withheld,
+            // 72..89 olderFee (epoch u64, maxFee u64, bps u16),
+            // 90..107 newerFee (epoch u64, maxFee u64, bps u16)
+            if (body.length < 108) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            const olderEpoch = readU64LEBigInt(body, 72);
             const olderMax = readU64LEBigInt(body, 80);
             const olderBps = readU16LE(body, 88);
+            const newerEpoch = readU64LEBigInt(body, 90);
             const newerMax = readU64LEBigInt(body, 98);
             const newerBps = readU16LE(body, 106);
-            const bps = newerBps > 0 ? newerBps : olderBps;
-            const maxFee = newerBps > 0 ? newerMax : olderMax;
-            if (bps > 0) {
+
+            summary.newerTransferFeeEpoch = newerEpoch.toString();
+
+            // Epoch-aware selection: use newerTransferFee ONLY when live cluster epoch >= newerEpoch
+            const useNewer =
+              typeof summary.clusterEpochUsed === 'number'
+                ? BigInt(summary.clusterEpochUsed) >= newerEpoch
+                : newerEpoch === 0n;
+
+            const activeEpoch = useNewer ? newerEpoch : olderEpoch;
+            const activeBps = useNewer ? newerBps : olderBps;
+            const activeMax = useNewer ? newerMax : olderMax;
+
+            summary.activeTransferFeeEpoch = activeEpoch.toString();
+            if (activeBps > 0) {
               summary.hasTransferFee = true;
-              summary.transferFeeBps = bps;
-              summary.maxTransferFeeRaw = maxFee.toString();
+              summary.transferFeeBps = activeBps;
+              summary.maxTransferFeeRaw = activeMax.toString();
             }
+            break;
           }
-          break;
-        }
-        case 3: {
-          // MintCloseAuthority (32 bytes)
-          const closeAuth = decodeOptionalPubkey(body, 0);
-          if (closeAuth) {
-            summary.hasMintCloseAuthority = true;
-            summary.mintCloseAuthority = closeAuth;
+          case 3: {
+            if (body.length < 32) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            const closeAuth = decodeOptionalPubkey(body, 0);
+            if (closeAuth) {
+              summary.hasMintCloseAuthority = true;
+              summary.mintCloseAuthority = closeAuth;
+            }
+            break;
           }
-          break;
-        }
-        case 4: {
-          // ConfidentialTransferMint (65 bytes)
-          summary.hasConfidentialTransfer = true;
-          break;
-        }
-        case 5: {
-          // DefaultAccountState (1 byte: 0=Uninitialized, 1=Initialized, 2=Frozen)
-          if (body.length >= 1 && body[0] === 2) {
-            summary.defaultAccountStateFrozen = true;
+          case 4: {
+            if (body.length < 65) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            summary.hasConfidentialTransfer = true;
+            break;
           }
-          break;
-        }
-        case 9: {
-          // NonTransferable (0 bytes)
-          summary.isNonTransferable = true;
-          break;
-        }
-        case 12: {
-          // PermanentDelegate (32 bytes)
-          const delegate = decodeOptionalPubkey(body, 0);
-          if (delegate) {
-            summary.hasPermanentDelegate = true;
-            summary.permanentDelegateAddress = delegate;
+          case 5: {
+            if (body.length < 1) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            if (body[0] === 2) {
+              summary.defaultAccountStateFrozen = true;
+            }
+            break;
           }
-          break;
-        }
-        case 14: {
-          // TransferHook (64 bytes: 0..31 authority, 32..63 programId)
-          const programId = decodeOptionalPubkey(body, 32);
-          if (programId) {
-            summary.hasTransferHook = true;
-            summary.transferHookProgramId = programId;
+          case 9: {
+            summary.isNonTransferable = true;
+            break;
           }
-          break;
+          case 12: {
+            if (body.length < 32) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            const delegate = decodeOptionalPubkey(body, 0);
+            if (delegate) {
+              summary.hasPermanentDelegate = true;
+              summary.permanentDelegateAddress = delegate;
+            }
+            break;
+          }
+          case 14: {
+            if (body.length < 64) {
+              summary.tlvVerified = false;
+              summary.tlvTruncated = true;
+              break;
+            }
+            const programId = decodeOptionalPubkey(body, 32);
+            if (programId) {
+              summary.hasTransferHook = true;
+              summary.transferHookProgramId = programId;
+            }
+            break;
+          }
+          default:
+            break;
         }
-        default:
-          break;
       }
     }
   }

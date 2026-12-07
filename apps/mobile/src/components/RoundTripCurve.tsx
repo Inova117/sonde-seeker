@@ -11,6 +11,7 @@ const VERDICT_META: Record<RoundTripAnalysis['verdict'], { label: string; color:
   steep_cliff: { label: 'Steep Exit Cliff', color: 'text-[#FF453A]' },
   asymmetric_trap: { label: 'Asymmetric Trap', color: 'text-[#FF453A]' },
   unsellable: { label: 'Unsellable Trap', color: 'text-[#FF453A]' },
+  evidence_unavailable: { label: 'Evidence Unavail', color: 'text-[#F59E0B]' },
   unavailable: { label: 'No Jupiter Route', color: 'text-[#8E8E93]' },
 };
 

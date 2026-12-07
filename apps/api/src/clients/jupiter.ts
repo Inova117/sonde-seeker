@@ -1,8 +1,38 @@
-import { SOL_MINT, type RoundTripProbeInput } from '@sonde/core';
+import { SOL_MINT, type ProbeErrorKind, type RoundTripProbeInput } from '@sonde/core';
 import type { AppConfig } from '../config.js';
 import type { SwrCache } from '../cache.js';
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
+
+export class JupiterQuoteError extends Error {
+  constructor(
+    message: string,
+    public readonly errorKind: ProbeErrorKind,
+    public readonly httpStatus: number | null
+  ) {
+    super(message);
+    this.name = 'JupiterQuoteError';
+  }
+}
+
+function classifyJupiterError(err: unknown): {
+  message: string;
+  errorKind: ProbeErrorKind;
+  httpStatus: number | null;
+} {
+  if (err instanceof JupiterQuoteError) {
+    return { message: err.message, errorKind: err.errorKind, httpStatus: err.httpStatus };
+  }
+  const msg = err instanceof Error ? err.message : 'Jupiter quote failed';
+  // Explicit route absence vs upstream transient failure
+  const isNoRoute =
+    /no route|could not find any route|not tradable|token not tradable/i.test(msg);
+  return {
+    message: msg,
+    errorKind: isNoRoute ? 'no_route' : 'upstream_error',
+    httpStatus: null,
+  };
+}
 
 export interface JupiterQuoteResponse {
   inputMint: string;
@@ -90,7 +120,15 @@ export class JupiterClient {
       } catch {
         // ignore JSON parse failure
       }
-      throw new Error(`Jupiter quote failed: ${detail}`);
+      const isUpstream = res.status === 429 || res.status >= 500;
+      const isNoRoute =
+        res.status === 400 &&
+        /no route|could not find any route|not tradable|zero amount/i.test(detail);
+      throw new JupiterQuoteError(
+        `Jupiter quote failed: ${detail}`,
+        isUpstream ? 'upstream_error' : isNoRoute ? 'no_route' : 'upstream_error',
+        res.status
+      );
     }
 
     return (await res.json()) as JupiterQuoteResponse;
@@ -144,6 +182,7 @@ export class JupiterClient {
         slippageBps,
       });
     } catch (err) {
+      const classified = classifyJupiterError(err);
       return {
         probe: {
           sizeSol,
@@ -157,7 +196,9 @@ export class JupiterClient {
           sellOutLamports: null,
           sellPriceImpactPct: null,
           sellRouteLabels: [],
-          error: err instanceof Error ? err.message : 'Buy quote failed',
+          error: classified.message,
+          errorKind: classified.errorKind,
+          httpStatus: classified.httpStatus,
         },
         buyQuote: null,
         sellQuote: null,
@@ -191,11 +232,14 @@ export class JupiterClient {
           sellPriceImpactPct: parsePriceImpactPct(sellQuote.priceImpactPct),
           sellRouteLabels: extractRouteLabels(sellQuote),
           error: null,
+          errorKind: 'none',
+          httpStatus: 200,
         },
         buyQuote,
         sellQuote,
       };
     } catch (err) {
+      const classified = classifyJupiterError(err);
       return {
         probe: {
           sizeSol,
@@ -209,7 +253,9 @@ export class JupiterClient {
           sellOutLamports: null,
           sellPriceImpactPct: null,
           sellRouteLabels: [],
-          error: err instanceof Error ? err.message : 'Sell quote failed',
+          error: classified.message,
+          errorKind: classified.errorKind,
+          httpStatus: classified.httpStatus,
         },
         buyQuote,
         sellQuote: null,

@@ -69,19 +69,30 @@ function decodeMwaAddress(addressBase64OrBase58: string): string {
 export async function connectSolanaWallet(): Promise<ConnectedWallet> {
   if (isAndroidDevice()) {
     try {
-      const pubkey = await transact(async (wallet) => {
+      const mwaResult = await transact(async (wallet) => {
         const auth = await wallet.authorize({
           chain: 'solana:mainnet',
           identity: APP_IDENTITY,
         });
         const account = auth.accounts[0];
         if (!account) throw new Error('No Solana account authorized via MWA');
-        return decodeMwaAddress(account.address);
+        let walletLabel = 'MWA 2.0 Wallet';
+        if (typeof auth.wallet_uri_base === 'string' && auth.wallet_uri_base.length > 0) {
+          try {
+            walletLabel = `MWA (${new URL(auth.wallet_uri_base).hostname})`;
+          } catch {
+            walletLabel = 'MWA 2.0 Wallet';
+          }
+        }
+        return {
+          pubkey: decodeMwaAddress(account.address),
+          label: walletLabel,
+        };
       });
       return {
-        publicKey: pubkey,
+        publicKey: mwaResult.pubkey,
         provider: 'seeker-mwa',
-        label: 'Seeker Seed Vault (MWA 2.0)',
+        label: mwaResult.label,
       };
     } catch (mwaErr) {
       const injected = getInjectedProvider();

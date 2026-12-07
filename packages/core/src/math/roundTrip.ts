@@ -57,6 +57,7 @@ export function analyzeRoundTripCurve(
       maxSafeSizeSol5Pct: null,
       isUnsellableTrap: false,
       hasAsymmetricExitTrap: false,
+      evidenceStatus: 'upstream_error',
       verdict: 'unavailable',
     };
   }
@@ -99,18 +100,32 @@ export function analyzeRoundTripCurve(
         solReturned,
         routeLabels,
         error: probe.error,
+        errorKind: probe.errorKind ?? (probe.error ? 'no_route' : 'none'),
+        httpStatus: probe.httpStatus ?? null,
       };
     })
     .sort((a, b) => a.sizeSol - b.sizeSol);
 
   const anyBuySucceeded = points.some((p) => p.buySuccess);
   const anySellSucceeded = points.some((p) => p.sellSuccess);
+  const anySellUpstreamError = points.some(
+    (p) => p.buySuccess && !p.sellSuccess && p.errorKind === 'upstream_error'
+  );
+  const anyBuyUpstreamError = points.some(
+    (p) => !p.buySuccess && p.errorKind === 'upstream_error'
+  );
+  const explicitSellNoRoute = points.some(
+    (p) => p.buySuccess && !p.sellSuccess && p.errorKind !== 'upstream_error'
+  );
 
-  // Honeypot / unsellable trap: buys succeed, sells fail or lose >= 85% immediately
+  // Honeypot / unsellable trap: buys succeed AND sells explicitly have no exit route (NOT upstream 429/5xx),
+  // OR immediate exit loses >= 85% on <= 1 SOL probe.
   const severeLossOnSmallProbe = points.some(
     (p) => p.sizeSol <= 1 && p.roundTripLossPct !== null && p.roundTripLossPct >= 85
   );
-  const isUnsellableTrap = (anyBuySucceeded && !anySellSucceeded) || severeLossOnSmallProbe;
+  const isUnsellableTrap =
+    (anyBuySucceeded && !anySellSucceeded && explicitSellNoRoute && !anySellUpstreamError) ||
+    severeLossOnSmallProbe;
 
   // Asymmetric exit trap: round-trip loss far exceeds expected 2x buy impact + 1.5% AMM fees,
   // indicating hidden transfer tax, sell-only slippage trap, or one-sided tick cliff
@@ -133,9 +148,15 @@ export function analyzeRoundTripCurve(
   const maxSafeSizeSol2Pct = interpolateMaxSafeSize(points, 2.0);
   const maxSafeSizeSol5Pct = interpolateMaxSafeSize(points, 5.0);
 
+  let evidenceStatus: RoundTripAnalysis['evidenceStatus'] = 'verified';
   let verdict: RoundTripAnalysis['verdict'];
   if (!anyBuySucceeded) {
-    verdict = 'unavailable';
+    evidenceStatus = anyBuyUpstreamError ? 'upstream_error' : 'no_route';
+    verdict = anyBuyUpstreamError ? 'evidence_unavailable' : 'unavailable';
+  } else if (!anySellSucceeded && anySellUpstreamError) {
+    // Upstream Jupiter 429/5xx/timeout must NEVER be misclassified as a honeypot!
+    evidenceStatus = 'upstream_error';
+    verdict = 'evidence_unavailable';
   } else if (isUnsellableTrap) {
     verdict = 'unsellable';
   } else if (hasAsymmetricExitTrap) {
@@ -149,7 +170,7 @@ export function analyzeRoundTripCurve(
   }
 
   return {
-    available: anyBuySucceeded,
+    available: anyBuySucceeded && !(verdict === 'evidence_unavailable'),
     solPriceUsd,
     points,
     referenceLoss1SolPct,
@@ -157,6 +178,7 @@ export function analyzeRoundTripCurve(
     maxSafeSizeSol5Pct,
     isUnsellableTrap,
     hasAsymmetricExitTrap,
+    evidenceStatus,
     verdict,
   };
 }

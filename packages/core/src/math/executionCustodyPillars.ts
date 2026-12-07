@@ -45,7 +45,7 @@ export function scoreExecutionPillar(
   applyHardCap: HardCapCallback,
   preflight?: OnChainPreflightResult
 ): number {
-  if (preflight?.executed && preflight.programError) {
+  if (preflight?.executed && preflight.isFullSwapSimulation !== false && preflight.programError) {
     applyHardCap(28, `Mainnet simulateTransaction reverted: ${preflight.programError}`);
     flags.push({
       id: 'exec-preflight-revert',
@@ -55,6 +55,19 @@ export function scoreExecutionPillar(
       detail: `Solana Mainnet simulateTransaction failed with BPF error: ${preflight.programError}`,
       metricValue: 'REVERT',
     });
+  }
+
+  if (roundTrip.verdict === 'evidence_unavailable') {
+    flags.push({
+      id: 'exec-evidence-unavailable',
+      severity: 'warning',
+      pillar: 'execution',
+      title: 'Exit Evidence Unavailable (Upstream Error)',
+      detail:
+        'Jupiter quote endpoint returned an upstream HTTP error/timeout; exitability is unverified (not classified as honeypot).',
+      metricValue: 'UNVERIFIED',
+    });
+    return 50;
   }
 
   if (roundTrip.isUnsellableTrap) {
