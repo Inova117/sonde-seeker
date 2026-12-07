@@ -4,8 +4,8 @@
 
 ### The Problem ($10B+ Annual Retail Value Leakage in the Long Tail)
 Solana is the global center of long-tail asset creation across Raydium, Meteora DLMM, Orca Whirlpools, and PumpSwap. Yet every mobile wallet optimizes for **one-tap impulse entry** while leaving users blind to **exit microstructure**:
-- Headline TVL hides liquidity cliffs where our live 50-mint Mainnet outcome benchmark measured **-8.43% median 1 SOL exit loss** and **-29.01% median 10 SOL exit loss** on hazardous mints (vs **-0.36%** / **-0.59%** on healthy executable assets).
-- Naive single-signal checkers fail catastrophically: **Static Authority-Only** rules achieve just **19.4% F1** (blind to revoked-authority traps while false-flagging stablecoins), **Buy-Quote-Only** rules achieve **62.1% F1** (missing 55% of exit/custody hazards), and **Token-2022-Only** rules achieve **81.8% F1** (false-flagging all 6 clean liquid Token-2022 mints while missing risky SPL-legacy traps).
+- Headline TVL hides liquidity cliffs where our live 50-mint Mainnet benchmark measured **-8.45% median 1 SOL exit loss** and **-40.21% median 10 SOL exit loss** on the 9 observed high-haircut exit-cliff mints (vs **-0.17%** / **-0.43%** on the 33 clean liquid executable mints).
+- Single-signal heuristics leave major blind spots across both independent external warnings (Jupiter Ultra Shield + RugCheck.xyz) and observed execution outcomes: **Buy-Quote-Only** achieves **69.2% recall** (`81.8% F1`) on external provider warnings (missing `USDG` PermanentDelegate, `BERN` and `FLUXB` transfer fees) and misses **7 of 9** live high-haircut exit cliffs (`2/9` caught); **Token-2022-Only** achieves **59.5% F1** (`45.8%` precision) on external provider warnings while false-flagging all **6** clean liquid Token-2022 pools; **Dual-Quote-Only** reaches **84.6% recall** (`73.3% F1`) on external warnings but remains blind to custody extensions.
 
 ### Proven Live on Solana Mainnet (Zero Hardcoded Whitelists, 100% External Independent Ground Truth)
 Across **50 real Solana Mainnet mints** (Slots `#478,719,813` – `#478,722,835`, reproducible via `pnpm run benchmark:mainnet`):

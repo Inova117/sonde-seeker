@@ -2658,7 +2658,7 @@
       "preflightProgramError": null,
       "observedExecutionHazard": true,
       "observedHazardReasons": [
-        "unsellable_no_route"
+        "no_buy_or_sell_route_unpriced"
       ],
       "topFlags": [
         "Fragile Sub-$20k Liquidity Pool",

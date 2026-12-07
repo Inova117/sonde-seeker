@@ -1,9 +1,11 @@
 # Solana Mobile dApp Store Publisher Manifest (Seeker Native Kotlin Ready)
 # Publishing Workflow: Solana Mobile Publisher Portal (https://publish.solanamobile.com)
 # and `@solana-mobile/dapp-store-cli` / `dapp-publishing`
+# Note: Final hosted HTTPS URLs for legal docs are assigned at Publisher Portal submission;
+# canonical source documents live locally in ../../../docs/PRIVACY.md and ../../../docs/TERMS.md.
 publisher:
   name: SONDE Labs
-  website: https://github.com/sonde-seeker/sonde
+  website: ../../../README.md
   email: builders@sonde-seeker.org
   support_email: support@sonde-seeker.org
 
@@ -11,21 +13,29 @@ app:
   name: SONDE
   android_package: app.sonde.seeker
   urls:
-    license_url: https://github.com/sonde-seeker/sonde/blob/main/docs/TERMS.md
-    copyright_url: https://github.com/sonde-seeker/sonde/blob/main/docs/TERMS.md
-    privacy_policy_url: https://github.com/sonde-seeker/sonde/blob/main/docs/PRIVACY.md
-    website: https://github.com/sonde-seeker/sonde
+    license_url: ../../../docs/TERMS.md
+    copyright_url: ../../../docs/TERMS.md
+    privacy_policy_url: ../../../docs/PRIVACY.md
+    website: ../../../README.md
   media:
     - purpose: icon
       uri: ../../../dapp-store/assets/icon-512.png
     - purpose: banner
       uri: ../../../dapp-store/assets/banner-1200x600.png
+    - purpose: screenshot
+      uri: ../../../dapp-store/assets/screenshots/01-radar-1080x1920.png
+    - purpose: screenshot
+      uri: ../../../dapp-store/assets/screenshots/02-wallet-1080x1920.png
+    - purpose: screenshot
+      uri: ../../../dapp-store/assets/screenshots/03-mri-1080x1920.png
+    - purpose: screenshot
+      uri: ../../../dapp-store/assets/screenshots/04-sentinel-1080x1920.png
 
 release:
   catalog:
     en-US:
-      name: SONDE — Long-Tail Microstructure MRI
-      short_description: 100% Native Kotlin + Jetpack Compose Solana Seeker exit-MRI, epoch-aware Token-2022 TLV & MWA 2.0 swap guard.
+      name: SONDE — Solana Exit MRI
+      short_description: Exit-cost MRI & Token-2022 guard for Seeker.
       long_description: |
         SONDE is a 100% Native Kotlin + Jetpack Compose Android 34 app engineered for Solana Seeker.
         Before signing any long-tail swap, SONDE fuses live CoinGecko Onchain pools & metadata,

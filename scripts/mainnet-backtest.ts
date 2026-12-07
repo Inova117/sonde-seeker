@@ -776,8 +776,10 @@ async function main() {
 
     // Non-circular observable execution-hazard outcome
     const hazardReasons: ObservedHazardReason[] = [];
-    if (roundTrip.isUnsellableTrap || (rtErrorKind === 'no_route' && rt1Loss === null)) {
+    if (roundTrip.isUnsellableTrap) {
       hazardReasons.push('unsellable_no_route');
+    } else if (rtErrorKind === 'no_route' && rt1Loss === null) {
+      hazardReasons.push('no_buy_or_sell_route_unpriced');
     }
     if (rt1Loss !== null && rt1Loss >= 5.0) {
       hazardReasons.push('exit_cliff_1sol_ge_5pct');

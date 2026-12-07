@@ -157,9 +157,10 @@ pnpm run benchmark:mainnet
 ```
 
 ### Signed Android 34 Release Build & Store Assets
-- **Build & Verify Release APK Locally:** Run `pnpm android:apk` (with `SONDE_KEYSTORE_PATH` / local `apps/mobile/android/app/sonde-release.jks`; release signing fails closed if keystore is missing). Output is generated at `apps/mobile/android/app/build/outputs/apk/release/app-release.apk` (gitignored build artifact; verify via `apksigner verify`). Default `BuildConfig.SONDE_API_BASE` is `""`, activating direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain API immediately with zero DNS dependency.
+- **Build & Verify Release APK Locally:** Run `pnpm android:apk` (with `SONDE_KEYSTORE_PATH` / local `apps/mobile/android/app/sonde-release.jks`; release signing fails closed if keystore is missing). Output is generated at `apps/mobile/android/app/build/outputs/apk/release/app-release.apk` (gitignored build artifact; verify via `apksigner verify`). Default `BuildConfig.SONDE_API_BASE` is `""`, meaning no custom backend server is required (the APK queries Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain API directly from the device).
 - **dApp Store 512×512 Opaque PNG Icon:** [dapp-store/assets/icon-512.png](dapp-store/assets/icon-512.png)
 - **dApp Store 1200×600 Opaque PNG Banner:** [dapp-store/assets/banner-1200x600.png](dapp-store/assets/banner-1200x600.png)
+- **dApp Store 1080×1920 (9:16) Portrait Screenshots:** [dapp-store/assets/screenshots/](dapp-store/assets/screenshots/)
 - **Publisher Manifests & Legal Docs:** [dapp-store/config.yaml](dapp-store/config.yaml), [apps/mobile/dapp-store/config.yaml](apps/mobile/dapp-store/config.yaml), [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md)
 
 ---
