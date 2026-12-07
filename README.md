@@ -28,20 +28,27 @@ SONDE ships two cleanly separated surfaces in one monorepo:
 
 Measured live across **50 real Solana Mainnet mints** (Slots `#478,719,813` – `#478,722,835`, reproducible via `pnpm run benchmark:mainnet` — full dataset in [MAINNET_BACKTEST_REPORT.md](MAINNET_BACKTEST_REPORT.md) & [data/mainnet-backtest.json](data/mainnet-backtest.json)).
 
-### 1. Scored Against 100% External Independent Ground Truth (Zero SONDE Logic in Labels)
-Every mint is labeled independently by live **Jupiter Ultra Shield API** (`50/50` covered) + **RugCheck.xyz Public Summary API** (`50/50` covered, `0` unknowns; `13` external hazards vs `37` external clean):
+### 1. External Provider Warning Agreement (Zero SONDE Logic, Zero `info` Noise)
+Every mint is labeled independently by live **Jupiter Ultra Shield API** (`50/50` covered, `critical` / custody-or-fee `warning` only) + **RugCheck.xyz Public Summary API** (`50/50` covered, `danger` risks only; `0` unknowns; `13` external hazards vs `37` external clean):
 
-| Method (vs External Jupiter Shield + RugCheck Ground Truth) | Evaluated | TP | FP | TN | FN | Precision | **Recall** | Specificity | F1 Score |
+| Method (vs External Jupiter Shield + RugCheck Warnings) | Evaluated | TP | FP | TN | FN | Precision | **Recall** | Specificity | F1 Score |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | **SONDE Multi-Pillar Exit-MRI (`Score < 65`)** | 50 | 12 | 10 | 27 | 1 | 54.5% | **92.3%** | 73.0% | 68.6% |
 | Dual-Quote-Only Baseline | 50 | 11 | 6 | 31 | 2 | 64.7% | 84.6% | 83.8% | 73.3% |
 | Buy-Quote-Only Baseline | 50 | 9 | 0 | 37 | 4 | 100.0% | 69.2% | 100.0% | 81.8% |
 | Token-2022-Only Baseline | 50 | 11 | 13 | 24 | 2 | 45.8% | 84.6% | 64.9% | 59.5% |
 
-- **Why SONDE achieves the highest external recall (`92.3%`, beating Buy-Quote-Only by `+23.1 pts` recall):** Buy-Quote-Only misses `USDG` (`HAS_PERMANENT_DELEGATE`), `BERN` (TransferFee), and `FLUXB` (3% TransferFee). Meanwhile, 7 of SONDE's 10 conservative alerts beyond static external labels are live newly-launched pools (`XIAOMI`, `DEERBUTT`, `SAT`, `QTC`, `quantph`) exhibiting **-7.2% to -41.2% real Jupiter exit cliffs** (plus `PYUSD`'s live on-chain Token-2022 `PermanentDelegate`), which static RugCheck scores `1/100`.
-- **Observable Mainnet Execution Separation (Secondary Diagnostic):** Healthy Executable median **`86 / 100`** (`30` mints, including **`6` clean liquid Token-2022 mints**) vs Execution Hazard median **`37 / 100`** (`20` mints, including **`2` risky SPL-legacy mints**) — **`Δ +49.0 pts`** (`F1 95.2%` vs Token-2022-Only `81.8%`, Buy-Quote-Only `62.1%`, Static Authority-Only `19.4%`).
+### 2. Direct Observed Sell-Route Failure & High-Haircut Execution Outcomes (Separated)
+Pure live Jupiter execution outcomes (zero custody/TLV rules mixed into the outcome label):
+
+| Execution Outcome Cohort | Mints | Median SONDE | Median 1 SOL RT | Median 10 SOL RT | SONDE (`< 65`) | Buy-Quote-Only | Token-2022-Only |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Observed Sell-Route Failure (`no_route`) | **8** | **10 / 100** | -99.40% | -99.94% | **8 / 8** | 7 / 8 | 7 / 8 |
+| Observed High-Haircut Cliff (`1 SOL >= 5%` / `10 SOL >= 20%`) | **9** | **52 / 100** | -8.45% | -40.21% | **9 / 9** | 2 / 9 | 9 / 9 |
+| Observed Clean Executable Exit | **33** | **86 / 100** | -0.17% | -0.43% | 5 / 33 | 0 / 33 | 8 / 33 |
+
 - **Exact Preflight Scope Coverage (Zero Inflated Counts):** **`47/50`** full executable Jupiter swap dry-runs (`executable_jupiter_swap`, median `84,509 CU`) + **`3/50`** compute-budget account-load probes (`account_load_probe_only`, explicitly labeled `PROBE ONLY`) + **`0/50`** upstream exclusions.
-- **Automated Verification:** **78 / 78** TypeScript Vitest tests + **5 / 5** Native Kotlin JUnit tests (`BinaryTlvDecoderTest`), `0` Biome lint errors, `apksigner v2`-verified signed **`app-release.apk`**.
+- **Automated Verification:** **78 / 78** TypeScript Vitest tests + **6 / 6** Native Kotlin JUnit tests (`BinaryTlvDecoderTest`), `0` Biome lint errors, fail-closed `apksigner v2`-verified signed **[app-release.apk](apps/mobile/android/app/build/outputs/apk/release/app-release.apk)**.
 
 ---
 
@@ -143,10 +150,15 @@ pnpm start
 pnpm run benchmark:mainnet
 
 # 6. Publish to Solana Mobile dApp Store (Current Publisher Portal + @solana-mobile/dapp-store-cli)
-# Submit release APK via Solana Mobile Publisher Portal (https://publish.solanamobile.com)
-# or `@solana-mobile/dapp-store-cli` (`npx dapp-store create app` / `npx dapp-store create release` / `npx dapp-store publish submit`)
-# using `dapp-store/config.yaml` (minSdk 26, targetSdk 34, signed `app-release.apk`).
+# Upload signed release APK + 512x512 PNG store icon (`dapp-store/assets/icon-512.png`) via
+# Solana Mobile Publisher Portal (https://publish.solanamobile.com) and `@solana-mobile/dapp-store-cli`
+# following https://docs.solanamobile.com/dapp-publishing/overview (`dapp-store/config.yaml`, minSdk 26, targetSdk 34).
 ```
+
+### Signed Android 34 Release Artifacts
+- **Release APK (APK Signature Scheme v2, fail-closed release signing):** [apps/mobile/android/app/build/outputs/apk/release/app-release.apk](apps/mobile/android/app/build/outputs/apk/release/app-release.apk) (reproducible via `pnpm android:apk`)
+- **dApp Store 512×512 PNG Icon:** [dapp-store/assets/icon-512.png](dapp-store/assets/icon-512.png)
+- **Publisher Manifests:** [dapp-store/config.yaml](dapp-store/config.yaml) & [apps/mobile/dapp-store/config.yaml](apps/mobile/dapp-store/config.yaml)
 
 ---
 

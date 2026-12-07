@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:52:39.109Z",
+  "generatedAt": "2026-12-07T21:10:30.417Z",
   "attribution": "Data by CoinGecko API",
   "solanaSlotRange": {
     "min": 478719813,
@@ -1256,8 +1256,7 @@
         "Mutable metadata:warn"
       ],
       "externalRiskSources": [
-        "JupiterShield:3%_TRANSFER_FEES(warning)",
-        "JupiterShield:LOW_LIQUIDITY(info)"
+        "JupiterShield:3%_TRANSFER_FEES(warning)"
       ],
       "externalIndependentRiskLabel": true
     },
@@ -1319,7 +1318,6 @@
         "Mutable metadata:warn"
       ],
       "externalRiskSources": [
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Large Amount of LP Unlocked(danger)",
         "RugCheck:Low Liquidity(danger)"
       ],
@@ -2165,14 +2163,13 @@
         "NEW_LISTING:info"
       ],
       "externalRugcheckCovered": true,
-      "externalRugcheckScore": 78,
+      "externalRugcheckScore": 79,
       "externalRugcheckRisks": [
         "Creator history of rugged tokens:danger",
         "Single holder ownership:danger"
       ],
       "externalRiskSources": [
         "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Creator history of rugged tokens(danger)"
       ],
       "externalIndependentRiskLabel": true
@@ -2360,7 +2357,6 @@
       ],
       "externalRiskSources": [
         "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Creator history of rugged tokens(danger)"
       ],
       "externalIndependentRiskLabel": true
@@ -2489,7 +2485,6 @@
       ],
       "externalRiskSources": [
         "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Creator history of rugged tokens(danger)"
       ],
       "externalIndependentRiskLabel": true
@@ -2559,7 +2554,6 @@
       ],
       "externalRiskSources": [
         "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Low Liquidity(danger)"
       ],
       "externalIndependentRiskLabel": true
@@ -2684,8 +2678,7 @@
       "externalRugcheckScore": 1,
       "externalRugcheckRisks": [],
       "externalRiskSources": [
-        "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)"
+        "JupiterShield:NOT_SELLABLE(critical)"
       ],
       "externalIndependentRiskLabel": true
     },
@@ -2755,7 +2748,6 @@
       ],
       "externalRiskSources": [
         "JupiterShield:NOT_SELLABLE(critical)",
-        "JupiterShield:LOW_LIQUIDITY(info)",
         "RugCheck:Creator history of rugged tokens(danger)"
       ],
       "externalIndependentRiskLabel": true
@@ -3022,7 +3014,7 @@
       "Jupiter Ultra Shield API (https://lite-api.jup.ag/ultra/v1/shield)",
       "RugCheck.xyz Public Summary API (https://api.rugcheck.xyz/v1/tokens/{mint}/report/summary)"
     ],
-    "labelDefinition": "100% EXTERNAL & INDEPENDENT ground truth (zero SONDE logic): positive when Jupiter Ultra Shield reports a critical warning (NOT_SELLABLE, HAS_PERMANENT_DELEGATE, NON_TRANSFERABLE, IMPERSONATING) or transfer-fee/low-liquidity warning, OR RugCheck.xyz reports a rug-creator/permanent-control/low-liquidity danger flag.",
+    "labelDefinition": "100% EXTERNAL & INDEPENDENT provider warning consensus (zero SONDE rules, zero `info`-level noise): positive only when Jupiter Ultra Shield emits a `critical` warning or custody/fee `warning` (`NOT_SELLABLE`, `HAS_PERMANENT_DELEGATE`, `NON_TRANSFERABLE`, `IMPERSONATING`, `*_TRANSFER_FEES`), OR RugCheck.xyz emits a `danger` risk (`Creator history of rugged tokens`, `Permanent Control Enabled`, `Low Liquidity`, `Large Amount of LP Unlocked`).",
     "jupiterShieldCoveredCount": 50,
     "rugcheckCoveredCount": 50,
     "evaluatedCount": 50,
