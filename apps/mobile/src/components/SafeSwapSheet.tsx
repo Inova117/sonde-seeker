@@ -130,8 +130,12 @@ export function SafeSwapSheet({
       if (built.guardEnvelope.exitVerdict === 'BLOCK') {
         throw new Error('SwapGuardEnvelope verdict is BLOCK; signing refused.');
       }
-      if (!built.guardEnvelope.preflightVerified) {
-        throw new Error('Preflight simulation not verified (err !== null); signing refused.');
+      const hasLiteralNullPreflightErr =
+        built.guardEnvelope.preflightVerified === true &&
+        Object.prototype.hasOwnProperty.call(built.guardEnvelope, 'preflightProgramError') &&
+        built.guardEnvelope.preflightProgramError === null;
+      if (!hasLiteralNullPreflightErr) {
+        throw new Error('Preflight simulation did not return literal err: null; signing refused.');
       }
 
       setPreparedTx(built);
@@ -158,8 +162,12 @@ export function SafeSwapSheet({
       setActionError('Connected wallet changed since preparation. Re-run Step 1.');
       return;
     }
-    if (!env.preflightVerified || env.exitVerdict === 'BLOCK') {
-      setActionError('Preflight not verified or verdict is BLOCK; signing refused.');
+    const hasLiteralNullPreflightErr =
+      env.preflightVerified === true &&
+      Object.prototype.hasOwnProperty.call(env, 'preflightProgramError') &&
+      env.preflightProgramError === null;
+    if (!hasLiteralNullPreflightErr || env.exitVerdict === 'BLOCK') {
+      setActionError('Preflight not verified with literal err: null or verdict is BLOCK; signing refused.');
       return;
     }
     setTxBusy(true);

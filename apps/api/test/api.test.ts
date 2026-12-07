@@ -1365,7 +1365,7 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
     const app = createApp(deps);
 
     vi.spyOn(deps.coingecko, 'getSolPriceUsd').mockResolvedValue(60);
-    vi.spyOn(deps.solanaRpc, 'inspectMintAccount').mockResolvedValue({
+    const inspectSpy = vi.spyOn(deps.solanaRpc, 'inspectMintAccount').mockResolvedValue({
       verified: true,
       slot: 478_700_000,
       rpcEndpointLabel: 'mainnet-rpc',
@@ -1425,7 +1425,8 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
       }),
     });
     expect(okRes.status).toBe(200);
-    // Must simulate exact signing tx bytes with ORIGINAL blockhash (replaceRecentBlockhash: false)
+    // Must bypass custody cache on signing path and simulate exact bytes with ORIGINAL blockhash!
+    expect(inspectSpy).toHaveBeenCalledWith(VALID_MINT, { bypassCache: true });
     expect(simSpy).toHaveBeenCalledWith(fakeTxBase64, { replaceRecentBlockhash: false });
     const body = (await okRes.json()) as {
       unsignedTransactionBase64: string;
@@ -1463,5 +1464,28 @@ describe('@sonde/api — 10. V9 Cryptographically Bound SwapGuardEnvelope & Pref
     });
     expect(unfundedRes.status).toBe(403);
     expect(((await unfundedRes.json()) as { code: string }).code).toBe('PREFLIGHT_REVERTED');
+
+    // Must hard-block missing `err` field (never normalize undefined -> null!)
+    simSpy.mockResolvedValueOnce({
+      slot: 478_700_003,
+      err: null,
+      errFieldPresent: false,
+      logs: [],
+      unitsConsumed: 1000,
+    });
+    const missingErrRes = await app.request('/api/swap/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userPublicKey: VALID_WALLET,
+        outputMint: VALID_MINT,
+        sizeSol: 1,
+        slippageBps: 150,
+        quoteId: freshRecord.quoteId,
+        expectedRouteFingerprint: freshRecord.routeFingerprint,
+      }),
+    });
+    expect(missingErrRes.status).toBe(403);
+    expect(((await missingErrRes.json()) as { code: string }).code).toBe('PREFLIGHT_REVERTED');
   });
 });

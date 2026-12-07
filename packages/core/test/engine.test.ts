@@ -806,7 +806,10 @@ describe('@sonde/core — 9. Binary Token-2022 TLV Parser & Preflight Circuit Br
       offset += tlv.length;
     }
 
-    const decoded = parseRawSplMintAccount(full);
+    const decoded = parseRawSplMintAccount(full, {
+      ownerProgramId: TOKEN_2022_PROGRAM_ID,
+      currentEpoch: 650,
+    });
     expect(decoded).not.toBeNull();
     expect(decoded!.mintAuthority).toBeNull();
     expect(decoded!.freezeAuthority).toBeTruthy();
@@ -943,8 +946,18 @@ describe('@sonde/core — 9. Binary Token-2022 TLV Parser & Preflight Circuit Br
       currentEpoch: 500,
     });
     expect(afterActivation!.token2022Extensions.tlvVerified).toBe(true);
+    expect(afterActivation!.token2022Extensions.transferFeeStatus).toBe('VERIFIED');
     expect(afterActivation!.token2022Extensions.transferFeeBps).toBe(800);
     expect(afterActivation!.token2022Extensions.activeTransferFeeEpoch).toBe('500');
+
+    // Missing cluster epoch MUST mark transferFeeStatus = UNAVAILABLE and tlvVerified = false
+    const missingEpoch = parseRawSplMintAccount(full, {
+      ownerProgramId: TOKEN_2022_PROGRAM_ID,
+      currentEpoch: null,
+    });
+    expect(missingEpoch!.token2022Extensions.tlvVerified).toBe(false);
+    expect(missingEpoch!.token2022Extensions.transferFeeStatus).toBe('UNAVAILABLE');
+    expect(missingEpoch!.token2022Extensions.hasTransferFee).toBe(false);
 
     // Truncated TLV payload must NEVER be stamped tlvVerified: true
     const truncated = full.subarray(0, 166 + 4 + 40);

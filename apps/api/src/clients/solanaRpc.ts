@@ -47,6 +47,7 @@ interface AccountInfoResult {
 export interface RpcSimulationResult {
   slot: number | null;
   err: unknown;
+  errFieldPresent?: boolean;
   logs: string[];
   unitsConsumed: number | null;
 }
@@ -155,12 +156,17 @@ export class SolanaRpcClient {
       },
     ]);
 
+    const val = res.value;
+    const hasLiteralErrKey =
+      val !== null && val !== undefined && Object.prototype.hasOwnProperty.call(val, 'err');
+    const errValue = hasLiteralErrKey ? val.err : 'MISSING_SIMULATION_ERR_FIELD';
+
     return {
       slot: res.context?.slot ?? null,
-      err: res.value?.err ?? null,
-      logs: Array.isArray(res.value?.logs) ? res.value.logs : [],
-      unitsConsumed:
-        typeof res.value?.unitsConsumed === 'number' ? res.value.unitsConsumed : null,
+      err: errValue,
+      errFieldPresent: hasLiteralErrKey,
+      logs: Array.isArray(val?.logs) ? val.logs : [],
+      unitsConsumed: typeof val?.unitsConsumed === 'number' ? val.unitsConsumed : null,
     };
   }
 
@@ -174,8 +180,8 @@ export class SolanaRpcClient {
     });
   }
 
-  async getCurrentEpoch(): Promise<number | null> {
-    return this.cache.getOrLoad('sol:epoch', 60_000, 300_000, async () => {
+  async getCurrentEpoch(options: { bypassCache?: boolean } = {}): Promise<number | null> {
+    const loader = async (): Promise<number | null> => {
       try {
         const info = await this.rpcCall<{ epoch?: number }>('getEpochInfo', [
           { commitment: 'confirmed' },
@@ -184,16 +190,22 @@ export class SolanaRpcClient {
       } catch {
         return null;
       }
-    });
+    };
+    if (options.bypassCache) return loader();
+    return this.cache.getOrLoad('sol:epoch', 60_000, 300_000, loader);
   }
 
   /**
    * Direct cryptographic on-chain verification of a Solana SPL / Token-2022 mint account.
    * Enforces recognized SPL/Token-2022 ownership, epoch-aware TransferFeeConfig selection,
-   * and rejects truncated TLV parses from being marked verified.
+   * and rejects truncated/epoch-unverified TLV parses from being marked verified.
+   * Pass `{ bypassCache: true }` on signing paths to guarantee fresh on-chain custody.
    */
-  async inspectMintAccount(mint: string): Promise<SolanaMintOnChainState> {
-    return this.cache.getOrLoad(`sol:mint:${mint}`, 45_000, 300_000, async () => {
+  async inspectMintAccount(
+    mint: string,
+    options: { bypassCache?: boolean } = {}
+  ): Promise<SolanaMintOnChainState> {
+    const loader = async (): Promise<SolanaMintOnChainState> => {
       try {
         const result = await this.rpcCall<AccountInfoResult>('getAccountInfo', [
           mint,
@@ -226,14 +238,20 @@ export class SolanaRpcClient {
 
         if (Array.isArray(value.data) && typeof value.data[0] === 'string') {
           const currentEpoch =
-            tokenStandard === 'token-2022' ? await this.getCurrentEpoch() : null;
+            tokenStandard === 'token-2022'
+              ? await this.getCurrentEpoch({ bypassCache: options.bypassCache })
+              : null;
           const rawBytes = new Uint8Array(Buffer.from(value.data[0], 'base64'));
           const decoded = parseRawSplMintAccount(rawBytes, {
             ownerProgramId: programId,
             currentEpoch,
           });
           if (decoded) {
-            const isComplete = !decoded.token2022Extensions.tlvTruncated;
+            const ext = decoded.token2022Extensions;
+            const isComplete =
+              ext.tlvVerified !== false &&
+              !ext.tlvTruncated &&
+              ext.transferFeeStatus !== 'UNAVAILABLE';
             const state: SolanaMintOnChainState = {
               verified: isComplete,
               slot,
@@ -245,8 +263,12 @@ export class SolanaRpcClient {
               isInitialized: decoded.isInitialized,
               mintAuthority: decoded.mintAuthority,
               freezeAuthority: decoded.freezeAuthority,
-              token2022Extensions: decoded.token2022Extensions,
-              error: isComplete ? null : 'Truncated or malformed Token-2022 TLV extension buffer.',
+              token2022Extensions: ext,
+              error: isComplete
+                ? null
+                : ext.transferFeeStatus === 'UNAVAILABLE'
+                  ? 'Cluster epoch unavailable; active Token-2022 TransferFee schedule unverified.'
+                  : 'Truncated or malformed Token-2022 TLV extension buffer.',
             };
             if (isComplete) {
               this.mintStateCache.set(mint, state);
@@ -283,15 +305,20 @@ export class SolanaRpcClient {
         this.mintStateCache.set(mint, parsedState);
         return parsedState;
       } catch (err) {
-        const cached = this.mintStateCache.get(mint);
-        if (cached) return cached;
+        if (!options.bypassCache) {
+          const cached = this.mintStateCache.get(mint);
+          if (cached) return cached;
+        }
         return buildUnverifiedMintState({
           slot: null,
           rpcEndpointLabel: this.rpcLabel,
           error: err instanceof Error ? err.message : 'Solana RPC request failed',
         });
       }
-    });
+    };
+
+    if (options.bypassCache) return loader();
+    return this.cache.getOrLoad(`sol:mint:${mint}`, 45_000, 300_000, loader);
   }
 
   /**

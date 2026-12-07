@@ -57,6 +57,8 @@ export function computeRouteFingerprint(quote: JupiterQuoteResponse): string {
       outputMint: hop.swapInfo?.outputMint ?? '',
       inAmount: hop.swapInfo?.inAmount ?? '',
       outAmount: hop.swapInfo?.outAmount ?? '',
+      feeAmount: hop.swapInfo?.feeAmount ?? '',
+      feeMint: hop.swapInfo?.feeMint ?? '',
       percent: hop.percent ?? 100,
     })),
   });
@@ -258,13 +260,15 @@ export class SwapGuardService {
       );
     }
 
-    // Enforce on-chain SPL/Token-2022 custody hard-blocks before building tx bytes
-    const onChain = await this.solanaRpc.inspectMintAccount(params.outputMint);
-    if (!onChain.verified) {
+    // Enforce FRESH on-chain SPL/Token-2022 custody hard-blocks (bypassCache: true!) before building tx bytes
+    const onChain = await this.solanaRpc.inspectMintAccount(params.outputMint, {
+      bypassCache: true,
+    });
+    if (!onChain.verified || onChain.token2022Extensions.transferFeeStatus === 'UNAVAILABLE') {
       throw new SwapGuardError(
         503,
         'EXIT_EVIDENCE_UNAVAILABLE',
-        `On-chain mint verification unavailable (${onChain.error ?? 'RPC error'}); refusing blind swap.`
+        `Fresh on-chain mint verification unavailable (${onChain.error ?? 'epoch/TLV unverified'}); refusing blind swap.`
       );
     }
     const ext = onChain.token2022Extensions;
@@ -300,8 +304,15 @@ export class SwapGuardService {
       });
       preflightSlot = sim.slot;
       preflightUnitsConsumed = sim.unitsConsumed;
-      if (sim.err !== null && sim.err !== undefined) {
-        const errText = serializeSimError(sim.err);
+      const hasLiteralNullErr =
+        sim.errFieldPresent !== false &&
+        Object.prototype.hasOwnProperty.call(sim, 'err') &&
+        sim.err === null;
+      if (!hasLiteralNullErr) {
+        const errText =
+          sim.errFieldPresent === false || !Object.prototype.hasOwnProperty.call(sim, 'err')
+            ? 'MISSING_SIMULATION_ERR_FIELD'
+            : serializeSimError(sim.err);
         throw new SwapGuardError(
           403,
           'PREFLIGHT_REVERTED',

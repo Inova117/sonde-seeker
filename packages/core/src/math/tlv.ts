@@ -166,6 +166,7 @@ export function parseRawSplMintAccount(
     hasConfidentialTransfer: false,
     tlvVerified: true,
     tlvTruncated: false,
+    transferFeeStatus: 'NONE',
     activeTransferFeeEpoch: null,
     newerTransferFeeEpoch: null,
     clusterEpochUsed:
@@ -236,16 +237,35 @@ export function parseRawSplMintAccount(
 
             summary.newerTransferFeeEpoch = newerEpoch.toString();
 
-            // Epoch-aware selection: use newerTransferFee ONLY when live cluster epoch >= newerEpoch
-            const useNewer =
-              typeof summary.clusterEpochUsed === 'number'
-                ? BigInt(summary.clusterEpochUsed) >= newerEpoch
-                : newerEpoch === 0n;
+            // Fail-closed: if cluster epoch is missing and fee schedules differ (or newerEpoch > 0),
+            // mark transferFeeStatus = UNAVAILABLE & tlvVerified = false (NEVER silently pick older!).
+            if (typeof summary.clusterEpochUsed !== 'number') {
+              if (olderBps === newerBps && newerEpoch === 0n) {
+                summary.transferFeeStatus = 'VERIFIED';
+                summary.activeTransferFeeEpoch = '0';
+                if (newerBps > 0) {
+                  summary.hasTransferFee = true;
+                  summary.transferFeeBps = newerBps;
+                  summary.maxTransferFeeRaw = newerMax.toString();
+                }
+              } else {
+                summary.transferFeeStatus = 'UNAVAILABLE';
+                summary.tlvVerified = false;
+                summary.activeTransferFeeEpoch = null;
+                summary.hasTransferFee = false;
+                summary.transferFeeBps = 0;
+                summary.maxTransferFeeRaw = null;
+              }
+              break;
+            }
 
+            // Epoch-aware selection: use newerTransferFee ONLY when live cluster epoch >= newerEpoch
+            const useNewer = BigInt(summary.clusterEpochUsed) >= newerEpoch;
             const activeEpoch = useNewer ? newerEpoch : olderEpoch;
             const activeBps = useNewer ? newerBps : olderBps;
             const activeMax = useNewer ? newerMax : olderMax;
 
+            summary.transferFeeStatus = 'VERIFIED';
             summary.activeTransferFeeEpoch = activeEpoch.toString();
             if (activeBps > 0) {
               summary.hasTransferFee = true;

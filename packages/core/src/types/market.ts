@@ -100,6 +100,7 @@ export interface Token2022ExtensionSummary {
   hasConfidentialTransfer?: boolean;
   tlvVerified?: boolean;
   tlvTruncated?: boolean;
+  transferFeeStatus?: 'NONE' | 'VERIFIED' | 'UNAVAILABLE';
   activeTransferFeeEpoch?: string | null;
   newerTransferFeeEpoch?: string | null;
   clusterEpochUsed?: number | null;
