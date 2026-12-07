@@ -442,7 +442,10 @@ function renderMarkdownReport(report: MainnetBacktestReport): string {
     '|---|---:|---:|---:|---:|---:|---:|---:|',
   );
 
-  const execSellTraps = report.entries.filter((e) => e.isUnsellableTrap || e.roundTripErrorKind === 'no_route');
+  const execSellTraps = report.entries.filter((e) => e.isUnsellableTrap);
+  const execNoBuyRoute = report.entries.filter(
+    (e) => !e.isUnsellableTrap && e.roundTripErrorKind === 'no_route' && e.referenceLoss1SolPct === null
+  );
   const execHighHaircut = report.entries.filter(
     (e) =>
       !e.isUnsellableTrap &&
@@ -461,16 +464,27 @@ function renderMarkdownReport(report: MainnetBacktestReport): string {
 
   const summarizeExecRow = (label: string, subset: MainnetBacktestEntry[]) => {
     const s = computeGroupStats(subset);
+    const n1 = subset.filter((e) => e.referenceLoss1SolPct !== null).length;
+    const n10 = subset.filter((e) => e.referenceLoss10SolPct !== null).length;
+    const rt1Str =
+      s.median1SolLossPct !== null
+        ? `-${s.median1SolLossPct.toFixed(2)}%${n1 < subset.length ? ` (n=${n1})` : ''}`
+        : 'NO EXIT';
+    const rt10Str =
+      s.median10SolLossPct !== null
+        ? `-${s.median10SolLossPct.toFixed(2)}%${n10 < subset.length ? ` (n=${n10})` : ''}`
+        : 'NO EXIT';
     const sondeCaught = subset.filter((e) => e.survivalScore < cm.thresholdScore).length;
     const buyOnlyCaught = subset.filter(
       (e) => e.buyPriceImpact1SolPct === null || e.buyPriceImpact1SolPct >= 5.0
     ).length;
     const t22Caught = subset.filter((e) => e.tokenStandard === 'token-2022').length;
-    return `| ${label} | **${subset.length}** | **${s.medianScore} / 100** | ${s.median1SolLossPct !== null ? `-${s.median1SolLossPct.toFixed(2)}%` : 'NO EXIT'} | ${s.median10SolLossPct !== null ? `-${s.median10SolLossPct.toFixed(2)}%` : 'NO EXIT'} | **${sondeCaught}/${subset.length}** | ${buyOnlyCaught}/${subset.length} | ${t22Caught}/${subset.length} |`;
+    return `| ${label} | **${subset.length}** | **${s.medianScore} / 100** | ${rt1Str} | ${rt10Str} | **${sondeCaught}/${subset.length}** | ${buyOnlyCaught}/${subset.length} | ${t22Caught}/${subset.length} |`;
   };
 
   lines.push(
-    summarizeExecRow('Observed Sell-Route Failure (`no_route` / Unsellable)', execSellTraps),
+    summarizeExecRow('Verified Unsellable Sell-Route Trap (`isUnsellableTrap`)', execSellTraps),
+    summarizeExecRow('No Buy Route / Unquotable (`isUnsellableTrap: false`)', execNoBuyRoute),
     summarizeExecRow('Observed High-Haircut Exit Cliff (`1 SOL >= 5%` or `10 SOL >= 20%`)', execHighHaircut),
     summarizeExecRow('Observed Clean Executable Exit (`1 SOL < 5%` & `10 SOL < 20%`)', execCleanLiquid),
     '',
@@ -560,9 +574,21 @@ async function main() {
     const existing = JSON.parse(fs.readFileSync(OUT_JSON, 'utf8')) as MainnetBacktestReport;
     const thresholdScore = existing.classificationMetrics.thresholdScore || 65;
     const externalGroundTruth = await enrichEntriesWithExternalGroundTruth(existing.entries, thresholdScore);
+    const sondeExt = externalGroundTruth.baselineComparison.find((b) => b.methodId === 'sonde_multi_pillar')!;
     const updated: MainnetBacktestReport = {
       ...existing,
       generatedAt: new Date().toISOString(),
+      classificationMetrics: {
+        thresholdScore,
+        truePositives: sondeExt.truePositives,
+        falsePositives: sondeExt.falsePositives,
+        trueNegatives: sondeExt.trueNegatives,
+        falseNegatives: sondeExt.falseNegatives,
+        precisionPct: sondeExt.precisionPct,
+        recallPct: sondeExt.recallPct,
+        f1Pct: sondeExt.f1Pct,
+      },
+      baselineComparison: externalGroundTruth.baselineComparison,
       externalGroundTruth,
     };
     fs.writeFileSync(OUT_JSON, `${JSON.stringify(updated, null, 2)}\n`, 'utf8');
@@ -927,6 +953,7 @@ async function main() {
     .map((e) => e.preflightUnitsConsumed!);
 
   const externalGroundTruth = await enrichEntriesWithExternalGroundTruth(entries, thresholdScore);
+  const sondeExt = externalGroundTruth.baselineComparison.find((b) => b.methodId === 'sonde_multi_pillar')!;
 
   const report: MainnetBacktestReport = {
     generatedAt: new Date().toISOString(),
@@ -939,7 +966,7 @@ async function main() {
     outcomeMethodology: {
       labelType: 'observable_mainnet_execution_hazard',
       description:
-        'Each mint is evaluated against transparent, observable Solana Mainnet execution outcomes rather than pool-discovery labels, across a 4-quadrant cohort containing both clean liquid Token-2022 assets and hazardous SPL-legacy pools.',
+        'Primary classification metrics are scored exclusively against 100% external independent Jupiter Ultra Shield + RugCheck.xyz warnings (zero SONDE logic). Direct observable execution outcomes are reported separately.',
       observedHazardCount: hazardEntries.length,
       observedHealthyCount: healthyEntries.length,
       excludedUpstreamErrorCount: upstreamExcluded.length,
@@ -951,15 +978,15 @@ async function main() {
     medianSeparationPts: Number((groupA.medianScore - groupB.medianScore).toFixed(1)),
     classificationMetrics: {
       thresholdScore,
-      truePositives: sondeRow.truePositives,
-      falsePositives: sondeRow.falsePositives,
-      trueNegatives: sondeRow.trueNegatives,
-      falseNegatives: sondeRow.falseNegatives,
-      precisionPct: sondeRow.precisionPct,
-      recallPct: sondeRow.recallPct,
-      f1Pct: sondeRow.f1Pct,
+      truePositives: sondeExt.truePositives,
+      falsePositives: sondeExt.falsePositives,
+      trueNegatives: sondeExt.trueNegatives,
+      falseNegatives: sondeExt.falseNegatives,
+      precisionPct: sondeExt.precisionPct,
+      recallPct: sondeExt.recallPct,
+      f1Pct: sondeExt.f1Pct,
     },
-    baselineComparison,
+    baselineComparison: externalGroundTruth.baselineComparison,
     externalGroundTruth,
     detectionRates: {
       token2022DetectedCount: entries.filter((e) => e.tokenStandard === 'token-2022').length,

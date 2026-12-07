@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T21:10:30.417Z",
+  "generatedAt": "2026-12-07T21:23:56.622Z",
   "attribution": "Data by CoinGecko API",
   "solanaSlotRange": {
     "min": 478719813,
@@ -48,13 +48,13 @@
   "medianSeparationPts": 49,
   "classificationMetrics": {
     "thresholdScore": 65,
-    "truePositives": 20,
-    "falsePositives": 2,
-    "trueNegatives": 28,
-    "falseNegatives": 0,
-    "precisionPct": 90.9,
-    "recallPct": 100,
-    "f1Pct": 95.2
+    "truePositives": 12,
+    "falsePositives": 10,
+    "trueNegatives": 27,
+    "falseNegatives": 1,
+    "precisionPct": 54.5,
+    "recallPct": 92.3,
+    "f1Pct": 68.6
   },
   "baselineComparison": [
     {
@@ -62,42 +62,28 @@
       "methodName": "SONDE Multi-Pillar Exit-MRI",
       "ruleSummary": "Survival Score < 65 (TLV + Dual-Leg Exit + Microstructure + Preflight)",
       "evaluatedCount": 50,
-      "truePositives": 20,
-      "falsePositives": 2,
-      "trueNegatives": 28,
-      "falseNegatives": 0,
-      "precisionPct": 90.9,
-      "recallPct": 100,
-      "f1Pct": 95.2,
-      "specificityPct": 93.3
+      "truePositives": 12,
+      "falsePositives": 10,
+      "trueNegatives": 27,
+      "falseNegatives": 1,
+      "precisionPct": 54.5,
+      "recallPct": 92.3,
+      "f1Pct": 68.6,
+      "specificityPct": 73
     },
     {
       "methodId": "token2022_only",
       "methodName": "Token-2022-Only Baseline",
       "ruleSummary": "Flag every Token-2022 mint (tokenStandard == token-2022)",
       "evaluatedCount": 50,
-      "truePositives": 18,
-      "falsePositives": 6,
+      "truePositives": 11,
+      "falsePositives": 13,
       "trueNegatives": 24,
       "falseNegatives": 2,
-      "precisionPct": 75,
-      "recallPct": 90,
-      "f1Pct": 81.8,
-      "specificityPct": 80
-    },
-    {
-      "methodId": "static_authority_only",
-      "methodName": "Static Authority-Only Baseline",
-      "ruleSummary": "Flag active Mint or Freeze Authority (mintAuth || freezeAuth)",
-      "evaluatedCount": 50,
-      "truePositives": 3,
-      "falsePositives": 8,
-      "trueNegatives": 22,
-      "falseNegatives": 17,
-      "precisionPct": 27.3,
-      "recallPct": 15,
-      "f1Pct": 19.4,
-      "specificityPct": 73.3
+      "precisionPct": 45.8,
+      "recallPct": 84.6,
+      "f1Pct": 59.5,
+      "specificityPct": 64.9
     },
     {
       "methodId": "buy_quote_only",
@@ -106,12 +92,26 @@
       "evaluatedCount": 50,
       "truePositives": 9,
       "falsePositives": 0,
-      "trueNegatives": 30,
-      "falseNegatives": 11,
+      "trueNegatives": 37,
+      "falseNegatives": 4,
       "precisionPct": 100,
-      "recallPct": 45,
-      "f1Pct": 62.1,
+      "recallPct": 69.2,
+      "f1Pct": 81.8,
       "specificityPct": 100
+    },
+    {
+      "methodId": "dual_quote_only",
+      "methodName": "Dual-Quote-Only Baseline",
+      "ruleSummary": "Flag 1 SOL RT >= 5% OR 10 SOL RT >= 20% OR sell no_route (no TLV/microstructure)",
+      "evaluatedCount": 50,
+      "truePositives": 11,
+      "falsePositives": 6,
+      "trueNegatives": 31,
+      "falseNegatives": 2,
+      "precisionPct": 64.7,
+      "recallPct": 84.6,
+      "f1Pct": 73.3,
+      "specificityPct": 83.8
     }
   ],
   "detectionRates": {
@@ -2101,8 +2101,10 @@
         "NEW_LISTING:info"
       ],
       "externalRugcheckCovered": true,
-      "externalRugcheckScore": 1,
-      "externalRugcheckRisks": [],
+      "externalRugcheckScore": 29,
+      "externalRugcheckRisks": [
+        "High holder correlation:warn"
+      ],
       "externalRiskSources": [],
       "externalIndependentRiskLabel": false
     },
@@ -2285,7 +2287,6 @@
       "externalShieldCovered": true,
       "externalShieldWarnings": [
         "NOT_VERIFIED:info",
-        "LOW_ORGANIC_ACTIVITY:info",
         "NEW_LISTING:info"
       ],
       "externalRugcheckCovered": true,

@@ -62,12 +62,12 @@ export function MainnetCalibrationCard() {
         </div>
 
         <div className="rounded-xl bg-[#161619] px-3 py-2">
-          <div className="text-[10px] text-[#98989F]">Risk F1</div>
+          <div className="text-[10px] text-[#98989F]">Ext Recall</div>
           <div className="mt-0.5 text-xs font-semibold text-[#FAFAFA]">
-            {data.classificationMetrics.f1Pct}%
+            {data.classificationMetrics.recallPct}%
           </div>
           <div className="text-[10px] text-[#98989F]">
-            P {data.classificationMetrics.precisionPct}% · R {data.classificationMetrics.recallPct}%
+            F1 {data.classificationMetrics.f1Pct}% · P {data.classificationMetrics.precisionPct}%
           </div>
         </div>
       </div>

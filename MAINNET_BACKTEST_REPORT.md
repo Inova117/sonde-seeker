@@ -1,6 +1,6 @@
 # SONDE — Solana Mainnet Independent External Ground-Truth & Execution Benchmark
 
-> **Generated:** 2026-12-07T21:10:30.417Z  
+> **Generated:** 2026-12-07T21:23:56.622Z  
 > **Solana Mainnet Slot Range:** `#478,719,813` – `#478,722,835`  
 > **Sample Size:** **50 real Solana Mainnet mints**  
 > **Independent External Coverage:** Jupiter Ultra Shield **50/50** · RugCheck.xyz **50/50** · Unknown/Excluded **0**  
@@ -33,7 +33,8 @@ Strictly observable live Jupiter execution outcomes (ZERO custody/TLV rules mixe
 
 | Execution Outcome Cohort | Mint Count | Median SONDE Score | Median 1 SOL RT | Median 10 SOL RT | Flagged by SONDE (`< 65`) | Flagged by Buy-Quote-Only | Flagged by Token-2022-Only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Observed Sell-Route Failure (`no_route` / Unsellable) | **8** | **10 / 100** | -99.40% | -99.94% | **8/8** | 7/8 | 7/8 |
+| Verified Unsellable Sell-Route Trap (`isUnsellableTrap`) | **7** | **10 / 100** | -99.40% (n=1) | -99.94% (n=1) | **7/7** | 6/7 | 6/7 |
+| No Buy Route / Unquotable (`isUnsellableTrap: false`) | **1** | **54 / 100** | NO EXIT | NO EXIT | **1/1** | 1/1 | 1/1 |
 | Observed High-Haircut Exit Cliff (`1 SOL >= 5%` or `10 SOL >= 20%`) | **9** | **52 / 100** | -8.45% | -40.21% | **9/9** | 2/9 | 9/9 |
 | Observed Clean Executable Exit (`1 SOL < 5%` & `10 SOL < 20%`) | **33** | **86 / 100** | -0.17% | -0.43% | **5/33** | 0/33 | 8/33 |
 

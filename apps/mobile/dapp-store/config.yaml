@@ -1,23 +1,25 @@
 # Solana Mobile dApp Store Publisher Manifest (Seeker Native Kotlin Ready)
-# Current Publishing Workflow: Solana Mobile Publisher Portal (https://publish.solanamobile.com)
-# and `@solana-mobile/dapp-store-cli` / `dapp-publishing` (https://docs.solanamobile.com/dapp-publishing/overview)
+# Publishing Workflow: Solana Mobile Publisher Portal (https://publish.solanamobile.com)
+# and `@solana-mobile/dapp-store-cli` / `dapp-publishing`
 publisher:
   name: SONDE Labs
-  website: https://docs.solanamobile.com/dapp-publishing/overview
-  email: builders@sonde.example
-  support_email: support@sonde.example
+  website: https://github.com/sonde-seeker/sonde
+  email: builders@sonde-seeker.org
+  support_email: support@sonde-seeker.org
 
 app:
   name: SONDE
   android_package: app.sonde.seeker
   urls:
-    license_url: https://opensource.org/licenses/MIT
-    copyright_url: https://opensource.org/licenses/MIT
-    privacy_policy_url: https://docs.solanamobile.com/dapp-publishing/overview
-    website: https://docs.solanamobile.com/dapp-publishing/overview
+    license_url: https://github.com/sonde-seeker/sonde/blob/main/docs/TERMS.md
+    copyright_url: https://github.com/sonde-seeker/sonde/blob/main/docs/TERMS.md
+    privacy_policy_url: https://github.com/sonde-seeker/sonde/blob/main/docs/PRIVACY.md
+    website: https://github.com/sonde-seeker/sonde
   media:
     - purpose: icon
       uri: ../../../dapp-store/assets/icon-512.png
+    - purpose: banner
+      uri: ../../../dapp-store/assets/banner-1200x600.png
 
 release:
   catalog:
@@ -28,23 +30,25 @@ release:
         SONDE is a 100% Native Kotlin + Jetpack Compose Android 34 app engineered for Solana Seeker.
         Before signing any long-tail swap, SONDE fuses live CoinGecko Onchain pools & metadata,
         direct Solana Mainnet RPC binary epoch-aware Token-2022 TLV decoding, dual-leg Jupiter Swap v1
-        exit curves, and cryptographically bound SwapGuardEnvelope exact-byte simulateTransaction checks.
+        exit curves, and cryptographically bound SwapGuardEnvelope exact-byte simulateTransaction checks
+        (requiring literal JSON err: null with the original blockhash).
 
-        Includes native Android WorkManager background Sentinel notifications with deep-link PendingIntents
-        and official Solana Mobile Wallet Adapter 2.0 (mobile-wallet-adapter-clientlib-ktx:2.0.8).
+        Includes native Wallet Exit-Value MRI, Android WorkManager background Sentinel notifications
+        with deep-link PendingIntents, and official Solana Mobile Wallet Adapter 2.0
+        (mobile-wallet-adapter-clientlib-ktx:2.0.8).
 
         Data by CoinGecko API.
       new_in_version: |
         v0.9.0-native — 100% Native Kotlin + Jetpack Compose Android 34 app (zero WebView/Capacitor),
-        official mobile-wallet-adapter-clientlib-ktx:2.0.8, WorkManager SentinelExitDepthWorker with
-        deep-link notifications, direct on-device Mainnet RPC/Jupiter/CoinGecko fallback, epoch-aware
-        binary Token-2022 TLV decoding, and cryptographically bound SwapGuardEnvelope.
+        official mobile-wallet-adapter-clientlib-ktx:2.0.8, 2-step bound MWA signing consent requiring
+        literal err: null with original blockhash, native Wallet Exit-Value MRI, WorkManager background
+        Sentinel at user-configured position sizes, and direct on-device Mainnet execution out of the box.
       saga_features: |
         - 100% Native Kotlin + Jetpack Compose OLED UI (minSdk 26, targetSdk 34, zero WebView)
         - Official Solana Mobile Wallet Adapter 2.0 Kotlin SDK (mobile-wallet-adapter-clientlib-ktx:2.0.8)
-        - Cryptographically bound SwapGuardEnvelope verifying exact-byte SHA-256 & simulateTransaction before signing
-        - Native Android WorkManager background Sentinel (15-min exit-depth checks + deep-link notifications)
-        - Direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain fallback out of the box
+        - 2-Step Trader Consent bound to exact txMessageHash, full-hop fees & literal err: null preflight
+        - Native Wallet Exit-Value MRI with explicit partial-coverage and unpriced-account indicators
+        - Native Android WorkManager background Sentinel with deep-link notifications & Result.retry()
   android_details:
     min_sdk: 26
     target_sdk: 34

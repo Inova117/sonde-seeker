@@ -43,12 +43,13 @@ Pure live Jupiter execution outcomes (zero custody/TLV rules mixed into the outc
 
 | Execution Outcome Cohort | Mints | Median SONDE | Median 1 SOL RT | Median 10 SOL RT | SONDE (`< 65`) | Buy-Quote-Only | Token-2022-Only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Observed Sell-Route Failure (`no_route`) | **8** | **10 / 100** | -99.40% | -99.94% | **8 / 8** | 7 / 8 | 7 / 8 |
+| Verified Unsellable Sell-Route Trap (`isUnsellableTrap`) | **7** | **10 / 100** | -99.40% (n=1) | -99.94% (n=1) | **7 / 7** | 6 / 7 | 6 / 7 |
+| No Buy Route / Unquotable (`isUnsellableTrap: false`) | **1** | **54 / 100** | NO EXIT | NO EXIT | **1 / 1** | 1 / 1 | 1 / 1 |
 | Observed High-Haircut Cliff (`1 SOL >= 5%` / `10 SOL >= 20%`) | **9** | **52 / 100** | -8.45% | -40.21% | **9 / 9** | 2 / 9 | 9 / 9 |
 | Observed Clean Executable Exit | **33** | **86 / 100** | -0.17% | -0.43% | 5 / 33 | 0 / 33 | 8 / 33 |
 
 - **Exact Preflight Scope Coverage (Zero Inflated Counts):** **`47/50`** full executable Jupiter swap dry-runs (`executable_jupiter_swap`, median `84,509 CU`) + **`3/50`** compute-budget account-load probes (`account_load_probe_only`, explicitly labeled `PROBE ONLY`) + **`0/50`** upstream exclusions.
-- **Automated Verification:** **78 / 78** TypeScript Vitest tests + **6 / 6** Native Kotlin JUnit tests (`BinaryTlvDecoderTest`), `0` Biome lint errors, fail-closed `apksigner v2`-verified signed **[app-release.apk](apps/mobile/android/app/build/outputs/apk/release/app-release.apk)**.
+- **Automated Verification:** **78 / 78** TypeScript Vitest tests + **6 / 6** Native Kotlin JUnit tests (`BinaryTlvDecoderTest`), `0` Biome lint errors, fail-closed `apksigner v2`-verified signed release APK (`pnpm android:apk`).
 
 ---
 
@@ -155,10 +156,11 @@ pnpm run benchmark:mainnet
 # following https://docs.solanamobile.com/dapp-publishing/overview (`dapp-store/config.yaml`, minSdk 26, targetSdk 34).
 ```
 
-### Signed Android 34 Release Artifacts
-- **Release APK (APK Signature Scheme v2, fail-closed release signing):** [apps/mobile/android/app/build/outputs/apk/release/app-release.apk](apps/mobile/android/app/build/outputs/apk/release/app-release.apk) (reproducible via `pnpm android:apk`)
-- **dApp Store 512×512 PNG Icon:** [dapp-store/assets/icon-512.png](dapp-store/assets/icon-512.png)
-- **Publisher Manifests:** [dapp-store/config.yaml](dapp-store/config.yaml) & [apps/mobile/dapp-store/config.yaml](apps/mobile/dapp-store/config.yaml)
+### Signed Android 34 Release Build & Store Assets
+- **Build & Verify Release APK Locally:** Run `pnpm android:apk` (with `SONDE_KEYSTORE_PATH` / local `apps/mobile/android/app/sonde-release.jks`; release signing fails closed if keystore is missing). Output is generated at `apps/mobile/android/app/build/outputs/apk/release/app-release.apk` (gitignored build artifact; verify via `apksigner verify`). Default `BuildConfig.SONDE_API_BASE` is `""`, activating direct on-device Solana Mainnet RPC + Jupiter v1 + CoinGecko Onchain API immediately with zero DNS dependency.
+- **dApp Store 512×512 Opaque PNG Icon:** [dapp-store/assets/icon-512.png](dapp-store/assets/icon-512.png)
+- **dApp Store 1200×600 Opaque PNG Banner:** [dapp-store/assets/banner-1200x600.png](dapp-store/assets/banner-1200x600.png)
+- **Publisher Manifests & Legal Docs:** [dapp-store/config.yaml](dapp-store/config.yaml), [apps/mobile/dapp-store/config.yaml](apps/mobile/dapp-store/config.yaml), [docs/PRIVACY.md](docs/PRIVACY.md), [docs/TERMS.md](docs/TERMS.md)
 
 ---
 
