@@ -1,8 +1,10 @@
 # Solana Mobile dApp Store Publisher Configuration (Seeker Native Kotlin Ready)
-# Reference: https://docs.solanamobile.com/dapp-publishing/overview
+# Current Publishing Workflow: Solana Mobile Publisher Portal (https://publish.solanamobile.com)
+# and `@solana-mobile/dapp-store-cli` (`npx dapp-store create app` / `npx dapp-store create release` / `npx dapp-store publish submit`)
+# Docs: https://docs.solanamobile.com/dapp-publishing/overview
 publisher:
   name: SONDE Labs
-  website: https://sonde.app
+  website: https://github.com/solana-mobile/dapp-publishing
   email: builders@sonde.app
   support_email: support@sonde.app
 

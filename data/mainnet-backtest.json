@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:31:36.327Z",
+  "generatedAt": "2026-12-07T20:52:39.109Z",
   "attribution": "Data by CoinGecko API",
   "solanaSlotRange": {
     "min": 478719813,
@@ -182,7 +182,14 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 11885
+      "durationMs": 11885,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
@@ -228,7 +235,17 @@
         "Freeze Authority Active",
         "Severe Wash / Bot Churn Fingerprint"
       ],
-      "durationMs": 41518
+      "durationMs": 41518,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_FREEZE_AUTHORITY:warning",
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
@@ -271,7 +288,17 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 13394
+      "durationMs": 13394,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_FREEZE_AUTHORITY:warning",
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
@@ -312,7 +339,16 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 7956
+      "durationMs": 7956,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 7,
+      "externalRugcheckRisks": [
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
@@ -353,7 +389,16 @@
       "topFlags": [
         "RPC vs Indexer Authority Discrepancy"
       ],
-      "durationMs": 36042
+      "durationMs": 36042,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 7,
+      "externalRugcheckRisks": [
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
@@ -392,7 +437,14 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 9384
+      "durationMs": 9384,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
@@ -431,7 +483,16 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 23473
+      "durationMs": 23473,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 7,
+      "externalRugcheckRisks": [
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
@@ -475,7 +536,17 @@
         "Sparse Recent Trade Tape",
         "High Amihud Price-Impact Sensitivity"
       ],
-      "durationMs": 29629
+      "durationMs": 29629,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 30,
+      "externalRugcheckRisks": [
+        "Single holder ownership:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
@@ -516,7 +587,20 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 13268
+      "durationMs": 13268,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 56,
+      "externalRugcheckRisks": [
+        "Top 10 holders high ownership:danger",
+        "Single holder ownership:warn",
+        "Single holder ownership:warn",
+        "Missing file metadata:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
@@ -559,7 +643,21 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 14264
+      "durationMs": 14264,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 72,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "High holder concentration:warn",
+        "Missing file metadata:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
@@ -603,7 +701,20 @@
         "Sparse Recent Trade Tape",
         "High Amihud Price-Impact Sensitivity"
       ],
-      "durationMs": 32733
+      "durationMs": 32733,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 71,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Missing file metadata:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
@@ -646,7 +757,19 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 13169
+      "durationMs": 13169,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 71,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
@@ -689,7 +812,16 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 15278
+      "durationMs": 15278,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
@@ -732,7 +864,21 @@
         "Concentrated Top-10 Ownership",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 31474
+      "durationMs": 31474,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_FREEZE_AUTHORITY:warning",
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 76,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Freeze Authority still enabled:danger",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
@@ -776,7 +922,19 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 13078
+      "durationMs": 13078,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 71,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
@@ -817,7 +975,17 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 14339
+      "durationMs": 14339,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 23,
+      "externalRugcheckRisks": [
+        "High holder concentration:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",
@@ -872,7 +1040,30 @@
         "Freeze Authority Active",
         "Token-2022 Mint Close Authority Set"
       ],
-      "durationMs": 30099
+      "durationMs": 30099,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_PERMANENT_DELEGATE:critical",
+        "HAS_FREEZE_AUTHORITY:warning",
+        "MUTABLE_TRANSFER_FEES:warning",
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 81,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Permanent Control Enabled:danger",
+        "Freeze Authority still enabled:danger",
+        "High holder concentration:warn",
+        "Fee config enabled:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:HAS_PERMANENT_DELEGATE(critical)",
+        "JupiterShield:MUTABLE_TRANSFER_FEES(warning)",
+        "RugCheck:Permanent Control Enabled(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
@@ -927,7 +1118,17 @@
         "Freeze Authority Active",
         "Token-2022 Mint Close Authority Set"
       ],
-      "durationMs": 14609
+      "durationMs": 14609,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_FREEZE_AUTHORITY:warning",
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
@@ -976,7 +1177,24 @@
         "Token-2022 Protocol Transfer Fee (2.69%)",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 12637
+      "durationMs": 12637,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "MUTABLE_TRANSFER_FEES:warning",
+        "2.69%_TRANSFER_FEES:warning",
+        "LOW_ORGANIC_ACTIVITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 12,
+      "externalRugcheckRisks": [
+        "Fee config enabled:warn",
+        "Name Mismatch:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:MUTABLE_TRANSFER_FEES(warning)",
+        "JupiterShield:2.69%_TRANSFER_FEES(warning)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "FLUXBmPhT3Fd1EDVFdg46YREqHBeNypn1h4EbnTzWERX",
@@ -1025,7 +1243,23 @@
         "Concentrated Top-10 Ownership",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 32795
+      "durationMs": 32795,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "3%_TRANSFER_FEES:warning",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 7,
+      "externalRugcheckRisks": [
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:3%_TRANSFER_FEES(warning)",
+        "JupiterShield:LOW_LIQUIDITY(info)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "MEANeD3XDdUmNMsRGjASkSWdC8prLYsoRJ61pPeHctD",
@@ -1069,7 +1303,27 @@
         "Unsellable / Honeypot Execution Trap",
         "Fragile Sub-$20k Liquidity Pool"
       ],
-      "durationMs": 13448
+      "durationMs": 13448,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 55,
+      "externalRugcheckRisks": [
+        "Large Amount of LP Unlocked:danger",
+        "Low Liquidity:danger",
+        "High holder concentration:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Large Amount of LP Unlocked(danger)",
+        "RugCheck:Low Liquidity(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P",
@@ -1112,7 +1366,19 @@
         "Elevated Round-Trip Friction",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 13967
+      "durationMs": 13967,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 58,
+      "externalRugcheckRisks": [
+        "Top 10 holders high ownership:danger",
+        "Single holder ownership:warn",
+        "Single holder ownership:warn",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "AujTJJ7aMS8LDo3bFzoyXDwT3jBALUbu4VZhzZdTZLmG",
@@ -1155,7 +1421,23 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 32630
+      "durationMs": 32630,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "IMPERSONATING:critical",
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "HIGH_SINGLE_OWNERSHIP:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 33,
+      "externalRugcheckRisks": [
+        "Single holder ownership:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:IMPERSONATING(critical)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "3psH1Mj1f7yUfaD5gh6Zj7epE8hhrMkMETgv5TshQA4o",
@@ -1194,7 +1476,16 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 13409
+      "durationMs": 13409,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "LOW_ORGANIC_ACTIVITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "8TiMkgvsrat9tM2esko8zVTt99LZLpefUM4SnZaziXaQ",
@@ -1238,7 +1529,16 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 7876
+      "durationMs": 7876,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "CM65K38bqGePYkNQBjGRRDYMhyxgh9xTQg2HPQTFpump",
@@ -1279,7 +1579,16 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 1583
+      "durationMs": 1583,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "DKu9kykSfbN5LBfFXtNNDPaX35o4Fv6vJ9FKk7pZpump",
@@ -1320,7 +1629,16 @@
       "topFlags": [
         "Elevated Automated / Loop Trading"
       ],
-      "durationMs": 3393
+      "durationMs": 3393,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 45,
+      "externalRugcheckRisks": [
+        "Top 10 holders high ownership:danger"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "HaPNBJRytrx27CxZAppiFPbP5JAHzSXHAXfiHKhhpump",
@@ -1365,7 +1683,19 @@
         "Sparse Recent Trade Tape",
         "Extreme Launch-Day Turnover Churn"
       ],
-      "durationMs": 6197
+      "durationMs": 6197,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 30,
+      "externalRugcheckRisks": [
+        "High holder correlation:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
@@ -1404,7 +1734,18 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 20364
+      "durationMs": 20364,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 58,
+      "externalRugcheckRisks": [
+        "Top 10 holders high ownership:danger",
+        "Single holder ownership:danger",
+        "High ownership:danger"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
@@ -1446,7 +1787,14 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 1804
+      "durationMs": 1804,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "ATSgEAfycVBsUFTZ4ncryqnpphh6WckJnywc8fEKpump",
@@ -1491,7 +1839,19 @@
         "Elevated Automated / Loop Trading",
         "Extreme Launch-Day Turnover Churn"
       ],
-      "durationMs": 6286
+      "durationMs": 6286,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 31,
+      "externalRugcheckRisks": [
+        "High holder correlation:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
@@ -1532,7 +1892,14 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 1405
+      "durationMs": 1405,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "AUuCEHQ7sm2i5GmaHrpE961voWcTY8U6mgrkhcV7pump",
@@ -1573,7 +1940,14 @@
       "topFlags": [
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 6112
+      "durationMs": 6112,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
@@ -1616,7 +1990,19 @@
         "RPC vs Indexer Authority Discrepancy",
         "Sparse Recent Trade Tape"
       ],
-      "durationMs": 1545
+      "durationMs": 1545,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "HAS_MINT_AUTHORITY:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 71,
+      "externalRugcheckRisks": [
+        "Mint Authority still enabled:danger",
+        "Mutable metadata:warn"
+      ],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
@@ -1658,7 +2044,14 @@
       "observedExecutionHazard": false,
       "observedHazardReasons": [],
       "topFlags": [],
-      "durationMs": 3289
+      "durationMs": 3289,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "wjtfbqJa2fGybxjmL7gqft2fW8S7mBRnx6aXDNTpump",
@@ -1703,7 +2096,17 @@
         "Sparse Recent Trade Tape",
         "Extreme Launch-Day Turnover Churn"
       ],
-      "durationMs": 6246
+      "durationMs": 6246,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "2ZCUFVuZNjjYzMuFnFTrCCiMWz486ZfNyZodkCV7pump",
@@ -1752,7 +2155,27 @@
         "Elevated Automated / Loop Trading",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 9118
+      "durationMs": 9118,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 78,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger",
+        "Single holder ownership:danger"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "5jeo8n3jtoaBJT7NRe9J2qmMGikB3YMhhHADBqNNpump",
@@ -1802,7 +2225,18 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 6569
+      "durationMs": 6569,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "2EqB8vZ3Vwadurg7DsS2QNuW8LeJdQfXkfomsEGqdcke",
@@ -1850,7 +2284,18 @@
         "Elevated Round-Trip Friction",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 1954
+      "durationMs": 1954,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "9SqaQ2AJdH3pQKTqTA3Mk6isBrfSmJjji7id2vTTpump",
@@ -1899,7 +2344,26 @@
         "Elevated Automated / Loop Trading",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 16029
+      "durationMs": 16029,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 80,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "14XRrrmvnGcWvNM6LS5zhsQEA73eyJxtN7yzGjqhwktt",
@@ -1949,7 +2413,18 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 6534
+      "durationMs": 6534,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "DKz4H5AfqDYRmsJEeM6HMojGJrugxo3uXJ87hcxipump",
@@ -1997,7 +2472,27 @@
         "Fragile Sub-$20k Liquidity Pool",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 2079
+      "durationMs": 2079,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 79,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger",
+        "Single holder ownership:danger"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "E8vDJUPaq9x12RuzqhJE2rERa8fKcaNKvSvNPDwg5b6c",
@@ -2048,7 +2543,26 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 6685
+      "durationMs": 6685,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 34,
+      "externalRugcheckRisks": [
+        "Low Liquidity:danger"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Low Liquidity(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "ZgApYf1Y7qmyTfSHmX1mSX6KRqfUN1Zg7wsvqJbpump",
@@ -2097,7 +2611,18 @@
         "Fragile Sub-$20k Liquidity Pool",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 5013
+      "durationMs": 5013,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "4rZ9FYRDVpDefMRfqsnADmwgR5X3YBDueoakeqffpump",
@@ -2146,7 +2671,23 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 6131
+      "durationMs": 6131,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "GNhLrYwKCsgKzc9fczbcx9mXacyehnaikrzdXJ8Bpump",
@@ -2195,7 +2736,29 @@
         "Elevated Automated / Loop Trading",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 8319
+      "durationMs": 8319,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_LIQUIDITY:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info",
+        "HIGH_SINGLE_OWNERSHIP:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 77,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger",
+        "Single holder ownership:danger",
+        "High holder concentration:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "JupiterShield:LOW_LIQUIDITY(info)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "BUmZNNyKfopCPYAapWxMUBAv1s61fE5CTiC6LSRypump",
@@ -2245,7 +2808,18 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 7310
+      "durationMs": 7310,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "6kfJkZTUuQevUNHXwQjMvBkCnrKCaYvTwJXAjibB62RW",
@@ -2295,7 +2869,24 @@
         "Elevated Automated / Loop Trading",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 2346
+      "durationMs": 2346,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "IMPERSONATING:critical",
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 67,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:IMPERSONATING(critical)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     },
     {
       "mint": "3DN6AZcHak5mhtYH3CbZyc9ukCaGPfRuAHT2BXtrpump",
@@ -2344,7 +2935,18 @@
         "Fragile Sub-$20k Liquidity Pool",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 15247
+      "durationMs": 15247,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 1,
+      "externalRugcheckRisks": [],
+      "externalRiskSources": [],
+      "externalIndependentRiskLabel": false
     },
     {
       "mint": "55K4kUuCuMC4FaysHrmBV9ZyfCHdjqdp9rYuRnNdpump",
@@ -2393,7 +2995,97 @@
         "Sparse Recent Trade Tape",
         "Ultra-Fresh Pool Launch (<6h)"
       ],
-      "durationMs": 6910
+      "durationMs": 6910,
+      "externalShieldCovered": true,
+      "externalShieldWarnings": [
+        "NOT_SELLABLE:critical",
+        "NOT_VERIFIED:info",
+        "LOW_ORGANIC_ACTIVITY:info",
+        "NEW_LISTING:info"
+      ],
+      "externalRugcheckCovered": true,
+      "externalRugcheckScore": 79,
+      "externalRugcheckRisks": [
+        "Creator history of rugged tokens:danger",
+        "Single holder ownership:danger",
+        "High holder concentration:warn"
+      ],
+      "externalRiskSources": [
+        "JupiterShield:NOT_SELLABLE(critical)",
+        "RugCheck:Creator history of rugged tokens(danger)"
+      ],
+      "externalIndependentRiskLabel": true
     }
-  ]
+  ],
+  "externalGroundTruth": {
+    "sources": [
+      "Jupiter Ultra Shield API (https://lite-api.jup.ag/ultra/v1/shield)",
+      "RugCheck.xyz Public Summary API (https://api.rugcheck.xyz/v1/tokens/{mint}/report/summary)"
+    ],
+    "labelDefinition": "100% EXTERNAL & INDEPENDENT ground truth (zero SONDE logic): positive when Jupiter Ultra Shield reports a critical warning (NOT_SELLABLE, HAS_PERMANENT_DELEGATE, NON_TRANSFERABLE, IMPERSONATING) or transfer-fee/low-liquidity warning, OR RugCheck.xyz reports a rug-creator/permanent-control/low-liquidity danger flag.",
+    "jupiterShieldCoveredCount": 50,
+    "rugcheckCoveredCount": 50,
+    "evaluatedCount": 50,
+    "unknownExcludedCount": 0,
+    "externalRiskPositiveCount": 13,
+    "externalRiskNegativeCount": 37,
+    "baselineComparison": [
+      {
+        "methodId": "sonde_multi_pillar",
+        "methodName": "SONDE Multi-Pillar Exit-MRI",
+        "ruleSummary": "Survival Score < 65 (TLV + Dual-Leg Exit + Microstructure + Preflight)",
+        "evaluatedCount": 50,
+        "truePositives": 12,
+        "falsePositives": 10,
+        "trueNegatives": 27,
+        "falseNegatives": 1,
+        "precisionPct": 54.5,
+        "recallPct": 92.3,
+        "f1Pct": 68.6,
+        "specificityPct": 73
+      },
+      {
+        "methodId": "token2022_only",
+        "methodName": "Token-2022-Only Baseline",
+        "ruleSummary": "Flag every Token-2022 mint (tokenStandard == token-2022)",
+        "evaluatedCount": 50,
+        "truePositives": 11,
+        "falsePositives": 13,
+        "trueNegatives": 24,
+        "falseNegatives": 2,
+        "precisionPct": 45.8,
+        "recallPct": 84.6,
+        "f1Pct": 59.5,
+        "specificityPct": 64.9
+      },
+      {
+        "methodId": "buy_quote_only",
+        "methodName": "Buy-Quote-Only Baseline",
+        "ruleSummary": "Flag 1 SOL Buy Price Impact >= 5% or missing buy quote",
+        "evaluatedCount": 50,
+        "truePositives": 9,
+        "falsePositives": 0,
+        "trueNegatives": 37,
+        "falseNegatives": 4,
+        "precisionPct": 100,
+        "recallPct": 69.2,
+        "f1Pct": 81.8,
+        "specificityPct": 100
+      },
+      {
+        "methodId": "dual_quote_only",
+        "methodName": "Dual-Quote-Only Baseline",
+        "ruleSummary": "Flag 1 SOL RT >= 5% OR 10 SOL RT >= 20% OR sell no_route (no TLV/microstructure)",
+        "evaluatedCount": 50,
+        "truePositives": 11,
+        "falsePositives": 6,
+        "trueNegatives": 31,
+        "falseNegatives": 2,
+        "precisionPct": 64.7,
+        "recallPct": 84.6,
+        "f1Pct": 73.3,
+        "specificityPct": 83.8
+      }
+    ]
+  }
 }

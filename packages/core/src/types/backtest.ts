@@ -43,6 +43,13 @@ export interface MainnetBacktestEntry {
   preflightProgramError: string | null;
   observedExecutionHazard: boolean | null;
   observedHazardReasons: ObservedHazardReason[];
+  externalShieldCovered?: boolean;
+  externalShieldWarnings?: string[];
+  externalRugcheckCovered?: boolean;
+  externalRugcheckScore?: number | null;
+  externalRugcheckRisks?: string[];
+  externalIndependentRiskLabel?: boolean | null;
+  externalRiskSources?: string[];
   topFlags: string[];
   durationMs: number;
 }
@@ -64,7 +71,12 @@ export interface GroupDistributionStats {
 }
 
 export interface BaselineMetricRow {
-  methodId: 'sonde_multi_pillar' | 'token2022_only' | 'static_authority_only' | 'buy_quote_only';
+  methodId:
+    | 'sonde_multi_pillar'
+    | 'token2022_only'
+    | 'static_authority_only'
+    | 'buy_quote_only'
+    | 'dual_quote_only';
   methodName: string;
   ruleSummary: string;
   evaluatedCount: number;
@@ -76,6 +88,18 @@ export interface BaselineMetricRow {
   recallPct: number;
   f1Pct: number;
   specificityPct: number;
+}
+
+export interface ExternalGroundTruthSummary {
+  sources: string[];
+  labelDefinition: string;
+  jupiterShieldCoveredCount: number;
+  rugcheckCoveredCount: number;
+  evaluatedCount: number;
+  unknownExcludedCount: number;
+  externalRiskPositiveCount: number;
+  externalRiskNegativeCount: number;
+  baselineComparison: BaselineMetricRow[];
 }
 
 export interface MainnetBacktestReport {
@@ -106,6 +130,7 @@ export interface MainnetBacktestReport {
     f1Pct: number;
   };
   baselineComparison: BaselineMetricRow[];
+  externalGroundTruth?: ExternalGroundTruthSummary;
   detectionRates: {
     token2022DetectedCount: number;
     tlvVerifiedCount: number;
