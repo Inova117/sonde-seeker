@@ -1,8 +1,8 @@
-import { Capacitor } from '@capacitor/core';
-import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
-import { LocalNotifications } from '@capacitor/local-notifications';
-import { Share } from '@capacitor/share';
-import { StatusBar, Style } from '@capacitor/status-bar';
+/**
+ * Web Demo Companion device utilities (haptics, browser notifications, Web Share API).
+ * Note: The Android Seeker APK in `apps/mobile/android/` is 100% Native Kotlin + Jetpack Compose
+ * using official `mobile-wallet-adapter-clientlib-ktx:2.0.8` and `androidx.work.WorkManager`.
+ */
 
 export interface WatchlistEntry {
   mint: string;
@@ -35,37 +35,17 @@ export const DEFAULT_THRESHOLDS: SentinelThresholds = {
 };
 
 export function isNativeSeekerEnv(): boolean {
-  return Capacitor.isNativePlatform();
+  return false;
 }
 
 export async function initSeekerStatusBar(): Promise<void> {
-  if (!isNativeSeekerEnv()) return;
-  try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#000000' });
-  } catch {
-    // ignore on unsupported platforms
-  }
+  // Handled natively via Material3 dark OLED theme in `apps/mobile/android/`.
 }
 
-export async function triggerHaptic(kind: 'light' | 'medium' | 'heavy' | 'warning' | 'success'): Promise<void> {
+export async function triggerHaptic(
+  kind: 'light' | 'medium' | 'heavy' | 'warning' | 'success'
+): Promise<void> {
   try {
-    if (isNativeSeekerEnv()) {
-      if (kind === 'warning') {
-        await Haptics.notification({ type: NotificationType.Warning });
-      } else if (kind === 'success') {
-        await Haptics.notification({ type: NotificationType.Success });
-      } else {
-        const style =
-          kind === 'heavy'
-            ? ImpactStyle.Heavy
-            : kind === 'medium'
-              ? ImpactStyle.Medium
-              : ImpactStyle.Light;
-        await Haptics.impact({ style });
-      }
-      return;
-    }
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       const pattern =
         kind === 'warning'
@@ -84,22 +64,6 @@ export async function triggerHaptic(kind: 'light' | 'medium' | 'heavy' | 'warnin
 
 export async function sendSeekerAlert(title: string, body: string): Promise<boolean> {
   try {
-    if (isNativeSeekerEnv()) {
-      const perm = await LocalNotifications.requestPermissions();
-      if (perm.display !== 'granted') return false;
-      await LocalNotifications.schedule({
-        notifications: [
-          {
-            id: Math.floor(Date.now() % 2_000_000_000),
-            title,
-            body,
-            schedule: { at: new Date(Date.now() + 250) },
-          },
-        ],
-      });
-      return true;
-    }
-
     if (typeof window !== 'undefined' && 'Notification' in window) {
       let perm = Notification.permission;
       if (perm === 'default') {
@@ -118,10 +82,6 @@ export async function sendSeekerAlert(title: string, body: string): Promise<bool
 
 export async function shareMriReport(title: string, text: string): Promise<void> {
   try {
-    if (isNativeSeekerEnv()) {
-      await Share.share({ title, text });
-      return;
-    }
     if (typeof navigator !== 'undefined' && navigator.share) {
       await navigator.share({ title, text });
       return;

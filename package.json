@@ -13,7 +13,7 @@
     "test": "pnpm --filter @sonde/core test && pnpm --filter @sonde/api test",
     "test:smoke": "node scripts/smoke-e2e.mjs",
     "typecheck": "pnpm --filter @sonde/core typecheck && pnpm --filter @sonde/api typecheck && pnpm --filter @sonde/mobile typecheck",
-    "android:sync": "pnpm --filter @sonde/mobile build && pnpm --filter @sonde/mobile android:sync",
+    "android:test": "pnpm --filter @sonde/mobile android:test",
     "android:apk": "pnpm --filter @sonde/mobile android:apk",
     "verify:live": "node scripts/verify-live.mjs",
     "scan:mainnet": "node scripts/scan-mainnet.mjs",

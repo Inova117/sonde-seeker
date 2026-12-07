@@ -1,7 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SONDE</string>
-    <string name="title_activity_main">SONDE</string>
-    <string name="package_name">app.sonde.seeker</string>
-    <string name="custom_url_scheme">app.sonde.seeker</string>
 </resources>

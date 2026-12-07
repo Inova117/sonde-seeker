@@ -1,0 +1,178 @@
+package app.sonde.seeker.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.sonde.seeker.data.WatchedMint
+
+@Composable
+fun SentinelScreen(
+    watchlist: List<WatchedMint>,
+    statusNote: String?,
+    onRunBackgroundScan: () -> Unit,
+    onTestNotification: () -> Unit,
+    onOpenMint: (String) -> Unit,
+    onRemoveMint: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SondeColors.Surface, RoundedCornerShape(18.dp))
+                .border(1.dp, SondeColors.Border, RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SondeColors.Emerald, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "ANDROID WORKMANAGER BACKGROUND SENTINEL",
+                    color = SondeColors.Emerald,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Text(
+                "Runs SentinelExitDepthWorker every 15 minutes even when SONDE is closed. Fires native Android alerts with deep-link PendingIntent when exit loss breaches your threshold or sell routes vanish.",
+                color = SondeColors.TextMuted,
+                fontSize = 12.sp
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onRunBackgroundScan,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = SondeColors.Emerald, contentColor = Color.Black),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scan Now", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onTestNotification,
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SondeColors.Border)
+                ) {
+                    Text("Test Alert", color = SondeColors.TextPrimary, fontSize = 12.sp)
+                }
+            }
+            if (statusNote != null) {
+                Text(statusNote, color = SondeColors.Emerald, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+
+        Text(
+            "WATCHED MINTS (${watchlist.size})",
+            color = SondeColors.TextMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace
+        )
+
+        if (watchlist.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SondeColors.Surface, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("No watched tokens yet. Tap Watch on any Token MRI screen.", color = SondeColors.TextMuted, fontSize = 12.sp)
+            }
+        } else {
+            watchlist.forEach { item ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SondeColors.Surface, RoundedCornerShape(16.dp))
+                        .border(
+                            1.dp,
+                            if (item.alertTriggered) SondeColors.Crimson else SondeColors.Border,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable { onOpenMint(item.mint) }
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "${item.symbol} · Max Loss ${item.maxLossPct}%",
+                                color = SondeColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                shortAddress(item.mint, 8, 8),
+                                color = SondeColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        IconButton(onClick = { onRemoveMint(item.mint) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = SondeColors.TextMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (item.alertMessage.isNotBlank()) {
+                        Text(
+                            text = item.alertMessage,
+                            color = if (item.alertTriggered) SondeColors.Crimson else SondeColors.Emerald,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        AttributionFooter()
+    }
+}

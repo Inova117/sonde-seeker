@@ -52,9 +52,6 @@ export default defineConfig({
           ) {
             return 'vendor-solana';
           }
-          if (id.includes('@capacitor')) {
-            return 'vendor-capacitor';
-          }
           return undefined;
         },
       },

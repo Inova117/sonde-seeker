@@ -96,6 +96,9 @@ capacitor-cordova-android-plugins
 app/src/main/assets/public
 
 # Generated Config files
-app/src/main/assets/capacitor.config.json
+# Release keystores
+*.jks
+*.keystore
+key.properties
 app/src/main/assets/capacitor.plugins.json
 app/src/main/res/xml/config.xml
