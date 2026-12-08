@@ -5,6 +5,10 @@
   <p>
     <strong>Data by CoinGecko API</strong> · Direct Solana Mainnet-Beta RPC (Raw Binary Epoch-Aware TLV + <code>simulateTransaction</code>) · Jupiter Swap v1 · Official Solana Mobile Kotlin SDK (<code>mobile-wallet-adapter-clientlib-ktx:2.0.8</code>)
   </p>
+  <p>
+    <strong>Installable Signed Release APK (APK Signature Scheme v2 · Android 34 / Seeker):</strong><br/>
+    <a href="https://github.com/Inova117/sonde-seeker/releases/download/v0.9.0-native/app-release.apk">Download <code>app-release.apk</code> (v0.9.0-native)</a> · <a href="https://github.com/Inova117/sonde-seeker/releases/tag/v0.9.0-native">GitHub Release Notes</a>
+  </p>
 </div>
 
 ---
